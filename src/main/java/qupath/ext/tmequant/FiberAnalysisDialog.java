@@ -78,9 +78,9 @@ public final class FiberAnalysisDialog {
     private static final String TITLE = "TME Quant - Analyze region";
     /** Documentation links shown at the bottom of the dialog. */
     private static final String DOC_README =
-            "https://github.com/MichaelSNelson/qupath-extension-TME-Quant#readme";
+            "https://github.com/uw-loci/qupath-extension-fiber-tracing#readme";
     private static final String DOC_SETTINGS =
-            "https://github.com/MichaelSNelson/qupath-extension-TME-Quant"
+            "https://github.com/uw-loci/qupath-extension-fiber-tracing"
                     + "/blob/main/docs/COLLAGEN_SETTINGS.md";
     // Distinct title for the Suggest/tuning popups, so the dialog-manager extension doesn't
     // confuse them with the main dialog (which shares TITLE).

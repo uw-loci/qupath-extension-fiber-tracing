@@ -38,7 +38,7 @@ final class EngineSelfTest {
 
     /** Deep link to the "engine returns 0 fibers" remedy in the README troubleshooting. */
     private static final String DOC_TROUBLESHOOTING =
-            "https://github.com/MichaelSNelson/qupath-extension-TME-Quant#troubleshooting";
+            "https://github.com/uw-loci/qupath-extension-fiber-tracing#troubleshooting";
 
     private EngineSelfTest() {}
 

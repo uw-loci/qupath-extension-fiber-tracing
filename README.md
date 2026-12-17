@@ -49,7 +49,7 @@ Not without step 2. The FIRE pipeline can't be redistributed from this repo, so 
 request it from the maintainer before any of this will run. **Ask for it first**, then work
 through the rest while you wait — the other pieces are a download and a double-click.
 
-1. **From the [latest release](https://github.com/MichaelSNelson/qupath-extension-TME-Quant/releases/latest)**, download:
+1. **From the [latest release](https://github.com/uw-loci/qupath-extension-fiber-tracing/releases/latest)**, download:
    - `qupath-extension-tme-quant-<version>-all.jar` (the extension), and
    - `tmequant-server-<version>.zip` (the server scripts).
 2. **Get the FIRE pipeline** `TMEQuant_fire_only.zip` from the maintainer (it can't be
@@ -104,9 +104,9 @@ the **Install** and **Use** sections below, or see the full
 
 | # | What | Where to get it |
 |---|---|---|
-| A | **Extension jar** (`qupath-extension-tme-quant-<version>-all.jar`) | [Releases](https://github.com/MichaelSNelson/qupath-extension-TME-Quant/releases/latest) |
-| B | **Server scripts** (`tmequant-server-<version>.zip`) | [Releases](https://github.com/MichaelSNelson/qupath-extension-TME-Quant/releases/latest) (or the [`server/`](server/) folder of this repo) |
-| C | **Optional: FIRE pipeline** (`tme-quant` / `TMEQuant_fire_only.zip`) | **Obtain from the maintainer** — it is *not* redistributed in this repo (the `tme-quant` package and the compiled CT-FIRE backend carry their own terms; see [Acknowledgements](#acknowledgements-and-citations)). Request it via this repo's [Issues](https://github.com/MichaelSNelson/qupath-extension-TME-Quant/issues) or your TMEQuant/LOCI contact. |
+| A | **Extension jar** (`qupath-extension-tme-quant-<version>-all.jar`) | [Releases](https://github.com/uw-loci/qupath-extension-fiber-tracing/releases/latest) |
+| B | **Server scripts** (`tmequant-server-<version>.zip`) | [Releases](https://github.com/uw-loci/qupath-extension-fiber-tracing/releases/latest) (or the [`server/`](server/) folder of this repo) |
+| C | **Optional: FIRE pipeline** (`tme-quant` / `TMEQuant_fire_only.zip`) | **Obtain from the maintainer** — it is *not* redistributed in this repo (the `tme-quant` package and the compiled CT-FIRE backend carry their own terms; see [Acknowledgements](#acknowledgements-and-citations)). Request it via this repo's [Issues](https://github.com/uw-loci/qupath-extension-fiber-tracing/issues) or your TMEQuant/LOCI contact. |
 
 > Item **C** is the one dependency you can't download from this repo. Without it the server runs
 > the **Flow** and **Centerline** tracers, and the dialog hides FIRE, **Suggest parameters** and

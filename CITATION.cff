@@ -12,7 +12,7 @@ authors:
     given-names: Michael S.
 type: software
 license: Apache-2.0
-repository-code: "https://github.com/MichaelSNelson/qupath-extension-TME-Quant"
+repository-code: "https://github.com/uw-loci/qupath-extension-fiber-tracing"
 keywords:
   - QuPath
   - collagen
