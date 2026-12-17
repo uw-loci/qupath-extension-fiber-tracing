@@ -1,4 +1,4 @@
-# TME Quant — Parameters & Normalization (Design Doc 03)
+# Fiber Tracing — Parameters & Normalization (Design Doc 03)
 
 > **The most important design doc.** Most "FIRE returns 0 fibers on a real image" bugs in this
 > project have been a normalization or unit-conversion issue. This file explains exactly how a value
@@ -136,15 +136,15 @@ kept.
 
 **Since 0.2.4** these four are typed in FIRE's own units (vertices, analysis px) at FIRE's own
 defaults (`ct_fire.py`) and sent as typed. Their preference keys are new
-(`tmequant.fiberDirVertices`, `tmequant.fireFlenAnalysedPx`, `tmequant.maxSpaceAnalysedPx`,
-`tmequant.dangLenAnalysedPx`), so an old micron value is never read in the new unit. A version-1
+(`fibertracing.fiberDirVertices`, `fibertracing.fireFlenAnalysedPx`, `fibertracing.maxSpaceAnalysedPx`,
+`fibertracing.dangLenAnalysedPx`), so an old micron value is never read in the new unit. A version-1
 settings file's `fiberDir`, `fireFlen`, `maxSpace` and `dangLen` are ignored, with a notice.
 
 ### Unit-scoped persistence (0.2.4)
 Every user-unit distance (Min fiber length, Seed spacing, Cross-link box, Link distance, Max
 width, TACS zone, Parallel fiber distance, exclusion Grow regions) is stored once per unit
-(`FiberSocketPreferences.UnitScopedDouble`): `tmequant.<name>Um` for calibrated images and
-`tmequant.<name>FullResPx` for uncalibrated ones. The dialog reads and writes the store for the
+(`FiberSocketPreferences.UnitScopedDouble`): `fibertracing.<name>Um` for calibrated images and
+`fibertracing.<name>FullResPx` for uncalibrated ones. The dialog reads and writes the store for the
 current image's calibration and reloads all of them, and relabels them, when it follows the
 active image to one with the other calibration (`onUnitChanged`). `FiberParams.fromPreferences
 (calibrated)` does the same for the scripting API. Before, a value tuned on an uncalibrated image
@@ -197,7 +197,7 @@ visible in QuPath's log. The server's `FIRE params:` line only echoes 3 of them.
 
 The **Advanced ▸ Extra params (JSON)** box is parsed by `parseExtra()` and merged into `overrides`
 *last*, so it wins. It's the way to force a raw FIRE value (e.g. `{"s_fiberdir": 5}`) without a
-code change. It is **persisted** across sessions via the `tmequant.extraParams` preference
+code change. It is **persisted** across sessions via the `fibertracing.extraParams` preference
 (`rememberText`) — earlier it was not, so it silently reset when the dialog reopened.
 
 ## 7. The two-stage Suggest search

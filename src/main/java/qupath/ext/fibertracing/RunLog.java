@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import java.io.IOException;
 import java.io.Writer;

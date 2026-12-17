@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -34,7 +34,7 @@ final class EngineSelfTest {
 
     private static final Logger logger = LoggerFactory.getLogger(EngineSelfTest.class);
     private static final Gson GSON = new Gson();
-    private static final String NAME = "TME Quant";
+    private static final String NAME = "Fiber Tracing";
 
     /** Deep link to the "engine returns 0 fibers" remedy in the README troubleshooting. */
     private static final String DOC_TROUBLESHOOTING =
@@ -61,10 +61,10 @@ final class EngineSelfTest {
                 logger.warn("Fiber engine self-test could not reach the server", ex);
                 Platform.runLater(() -> Dialogs.showErrorMessage(NAME,
                         String.format("Could not reach the fiber server at %s:%d to run the "
-                                + "self-test.%n%s%n%nStart the server (tmequant_server.bat) and try "
+                                + "self-test.%n%s%n%nStart the server (fiber_tracing_server.bat) and try "
                                 + "again.", host, port, ex.getMessage())));
             }
-        }, "tmequant-selftest").start();
+        }, "fibertracing-selftest").start();
     }
 
     /** Turn the analyze response into a clear pass/fail verdict with remediation. */

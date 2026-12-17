@@ -1,4 +1,4 @@
-# TME Quant — step-by-step Windows 11 setup (for first-timers)
+# Fiber Tracing — step-by-step Windows 11 setup (for first-timers)
 
 ## Quickest path (try this first)
 
@@ -6,15 +6,15 @@ Most of the setup is now automated by a single file:
 
 1. Put the release folder somewhere (e.g. `F:\CTFireTest`) so you have
    `F:\CTFireTest\fiber_socket_bridge\` and `F:\CTFireTest\tme-quant\` side by side.
-2. Double-click **`fiber_socket_bridge\tmequant_server.bat`**. The first run installs
+2. Double-click **`fiber_socket_bridge\fiber_tracing_server.bat`**. The first run installs
    MSYS2 if it's missing (or opens the download page if it can't), does the one-time
    setup, then starts the server. Later runs just start the server (fast). Leave its
    console window open while you work.
 3. In QuPath, install the extension `.jar` (drag-and-drop), then open
-   *Extensions ▸ TME Quant ▸ Analyze fibers…*. The first time, QuPath will offer to
-   **locate the launcher** — point it at `tmequant_server.bat` and it'll start the
+   *Extensions ▸ Fiber Tracing ▸ Trace Fibers…*. The first time, QuPath will offer to
+   **locate the launcher** — point it at `fiber_tracing_server.bat` and it'll start the
    server for you automatically from then on (set it any time via
-   *Extensions ▸ TME Quant ▸ Configure fiber server launcher…* or QuPath *Preferences*).
+   *Extensions ▸ Fiber Tracing ▸ Configure fiber server launcher…* or QuPath *Preferences*).
 
 If the quick path works, you're done. The detailed walkthrough below is the fallback
 if a step fails or you want to understand what's happening.
@@ -34,7 +34,7 @@ By the end you'll have:
 ## 0. The pieces, in plain language
 
 - **QuPath** — the image software you already use. The extension (a `.jar` file)
-  is already installed; it adds an *Extensions ▸ TME Quant* menu.
+  is already installed; it adds an *Extensions ▸ Fiber Tracing* menu.
 - **The server** — a Python program (`fiber_socket_server.py`) that listens for
   requests from QuPath, runs the FIRE fiber-finding code, and sends fibers back.
 - **MSYS2 / "the UCRT64 shell"** — a special terminal window on Windows. The
@@ -63,8 +63,8 @@ Already comfortable with terminals? The whole setup is:
    ./setup_fire_server.sh     # installs packages; auto-rebuilds the engine if needed
    ./start_fire_server.sh     # leave running
    ```
-4. In QuPath: *Extensions ▸ TME Quant ▸ Ping fiber server* (expect
-   `backend = real`), then select a region/annotation and *Analyze fibers…*.
+4. In QuPath: *Extensions ▸ Fiber Tracing ▸ Ping fiber server* (expect
+   `backend = real`), then select a region/annotation and *Trace Fibers…*.
 
 That's it — `setup_fire_server.sh` is self-healing (if the prebuilt engine
 doesn't match your machine it rebuilds it from source automatically). The rest of
@@ -77,7 +77,7 @@ this document explains each step for first-time users.
 - [ ] **Windows 10/11 x64** (not ARM).
 - [ ] **MSYS2** installed at `C:\msys64` (https://www.msys2.org), updated with
       `pacman -Syu` from the **MSYS2 UCRT64** shell.
-- [ ] **QuPath 0.7.0** with the **`qupath-extension-tme-quant` jar** installed
+- [ ] **QuPath 0.7.0** with the **`qupath-extension-fiber-tracing` jar** installed
       (drag the jar onto QuPath).
 - [ ] A folder (e.g. `F:\CTFireTest\`) containing **both**:
       `fiber_socket_bridge\` (these scripts) and `tme-quant\` (the pipeline +
@@ -100,7 +100,7 @@ likely have this.)
 2. Download the installer (`msys2-x86_64-*.exe`) and run it.
 3. Accept the default install location: **`C:\msys64`**. Click through to finish.
 
-> If you let `tmequant_server.bat` install MSYS2 for you, it **asks first** —
+> If you let `fiber_tracing_server.bat` install MSYS2 for you, it **asks first** —
 > `[I]` install to the default, `[M]` install it yourself anywhere, or `[Q]` quit.
 > It does **not** silently write to `C:`.
 
@@ -115,7 +115,7 @@ the repo. So adapting to a custom location is just:
 1. **Install MSYS2 to a folder you can write to.** Run the installer from
    https://www.msys2.org and pick your folder (e.g. `D:\msys64`, or a folder under
    your user profile). A user-writable folder needs **no admin rights**. *(With
-   `tmequant_server.bat`, choose `[M]` for this — `winget`'s `--location` is
+   `fiber_tracing_server.bat`, choose `[M]` for this — `winget`'s `--location` is
    unreliable for the MSYS2 package, so the GUI installer's folder picker is the
    dependable way to land on a non-`C:` drive.)*
 2. **Point everything at it by setting `MSYS2_ROOT` permanently.** Open *Command
@@ -127,12 +127,12 @@ the repo. So adapting to a custom location is just:
    QuPath** (and close any Command Prompt you'll launch the `.bat` from) — programs
    only read environment variables when they start.
    - **Why the restart matters for QuPath:** when QuPath auto-launches the server, it
-     runs `tmequant_server.bat` as a child process that **inherits QuPath's
+     runs `fiber_tracing_server.bat` as a child process that **inherits QuPath's
      environment**. If `MSYS2_ROOT` was set with `setx` *before* QuPath started,
      QuPath (and the `.bat` it spawns) will use your custom path. A one-off
      `set MSYS2_ROOT=...` in a single Command Prompt only affects that window, **not**
      QuPath's auto-launch.
-   - **Alternative (no env var):** edit `tmequant_server.bat` and change the line
+   - **Alternative (no env var):** edit `fiber_tracing_server.bat` and change the line
      `set "MSYS2_ROOT=C:\msys64"` to your path. This is bulletproof but you must
      re-apply it if you re-download the server zip.
 3. **Other references to `C:\msys64`** in this guide (the manual diagnostic commands,
@@ -180,10 +180,14 @@ Two more things:
 The **FIRE** tracer needs the FIRE pipeline, which lives in a folder called **`tme-quant`**.
 Without it the server still runs the **Flow** and **Centerline** tracers; skip this step if you
 only need those. You can add it later: put the folder in place and start the server again.
-- Find your `TMEQuant_fire_only.zip`, right-click ▸ **Extract All**.
-- Inside the extracted files you'll find a folder named **`tme-quant`**
+- tme-quant is LOCI's Python translation of CurveAlign and CT-FIRE, at
+  <https://github.com/uw-loci/tme-quant>. At the time of writing its FIRE code is on the
+  **`32-convert-ctfire`** branch.
+- With git: `cd F:\CTFireTest` then
+  `git clone -b 32-convert-ctfire https://github.com/uw-loci/tme-quant.git tme-quant`.
+- Without git: on GitHub pick the `32-convert-ctfire` branch, **Code ▸ Download ZIP**, extract it,
+  and rename the extracted folder to **`tme-quant`** so it sits at **`F:\CTFireTest\tme-quant`**
   (it contains `src`, `tests`, `examples`).
-- Copy that **`tme-quant`** folder to **`F:\CTFireTest\tme-quant`**.
 
 ### 2b. Copy the new setup scripts
 Copy these files (created alongside this guide) into
@@ -295,12 +299,12 @@ To **stop** the server later: click that window and press **Ctrl+C**.
 With the server window still running:
 
 1. Open QuPath and open an image (an SHG / collagen image works best).
-2. Check the connection: **Extensions ▸ TME Quant ▸ Ping fiber server**.
+2. Check the connection: **Extensions ▸ Fiber Tracing ▸ Ping fiber server**.
    - A small notification should say `backend = real`. If it says it can't reach
      the server, the server window isn't running (redo Part 4).
 3. Draw a **rectangle** (or any annotation) over the area to analyse, and click it
    so it's **selected** (highlighted).
-4. **Extensions ▸ TME Quant ▸ Analyze fibers in selected region…** — this opens
+4. **Extensions ▸ Fiber Tracing ▸ Trace Fibers…** — this opens
    the **analysis dialog** where you tune settings and preview before committing:
 
    | Control | What it does |
@@ -345,7 +349,7 @@ the search stays fast.
 ### TACS classification (fibers coloured by tumour-boundary angle)
 1. Draw/select an annotation that traces the **tumour boundary** (wand, polygon,
    brush — any shape).
-2. **Extensions ▸ TME Quant ▸ Analyze fibers + TACS (boundary = selection)…**
+2. **Extensions ▸ Fiber Tracing ▸ Trace Fibers + TACS (boundary = selection)…**
    (same dialog, with **Classify TACS** already ticked), or just tick that box in
    the normal dialog.
    - Fibers are coloured by TACS relative to that boundary:
@@ -384,7 +388,7 @@ drawn on the image. Add TACS to the test with:
 | Server prints `backend=synthetic` | The compiled FIRE backend didn't load | You're not in UCRT64, **or** the engine needs rebuilding — run `./build_backend.sh` (see Part 3b) |
 | `DLL load failed ... procedure could not be found` | Prebuilt engine doesn't match this machine's libraries | Run `./build_backend.sh` to recompile it here (Part 3b) — the standard fix |
 | `DLL load failed ... module could not be found` | A runtime DLL truly missing | Add `C:\msys64\ucrt64\bin` to the Windows **System PATH**, reopen the shell; if it persists, run `./build_backend.sh` |
-| QuPath Ping: "Could not reach fiber server" | Server not running, or wrong port | Start it (Part 4). Default is `127.0.0.1:5101`; if you changed the port, set it in QuPath preferences (`tmequant.port`) |
+| QuPath Ping: "Could not reach fiber server" | Server not running, or wrong port | Start it (Part 4). Default is `127.0.0.1:5101`; if you changed the port, set it in QuPath preferences (`fibertracing.port`) |
 | "TACS analysis needs a selected annotation" | No shape selected | Draw and click an annotation first |
 | Analysis is very slow or runs out of memory | The region is large / too many fibers | Select a smaller rectangle |
 | A `.sh` script gives weird `$'\r'` errors | The file got Windows line-endings | Re-copy the script fresh; don't save it from Notepad |
@@ -399,6 +403,6 @@ cd /f/CTFireTest/fiber_socket_bridge
 ./start_fire_server.sh
 
 # in QuPath: select a region/annotation, then
-#   Extensions > TME Quant > Analyze fibers in selected region...
-#   Extensions > TME Quant > Analyze fibers + TACS (boundary = selection)...
+#   Extensions > Fiber Tracing > Trace Fibers...
+#   Extensions > Fiber Tracing > Trace Fibers + TACS (boundary = selection)...
 ```

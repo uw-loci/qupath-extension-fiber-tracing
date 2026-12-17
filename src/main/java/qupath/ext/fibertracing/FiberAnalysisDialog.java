@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -65,7 +65,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Interactive dialog for "Analyze fibers in selected region": pick the collagen
+ * Interactive dialog for "Trace Fibers": pick the collagen
  * channel, tune the FIRE thresholding/segmentation knobs in real-world units,
  * PREVIEW the detected fibers over the region, then commit them as QuPath
  * objects. For TACS, the analysis <b>region</b> (the current selection) is kept
@@ -75,7 +75,7 @@ import org.slf4j.LoggerFactory;
 public final class FiberAnalysisDialog {
 
     private static final Logger logger = LoggerFactory.getLogger(FiberAnalysisDialog.class);
-    private static final String TITLE = "TME Quant - Analyze region";
+    private static final String TITLE = "Fiber Tracing - Trace Fibers";
     /** Documentation links shown at the bottom of the dialog. */
     private static final String DOC_README =
             "https://github.com/uw-loci/qupath-extension-fiber-tracing#readme";
@@ -84,14 +84,14 @@ public final class FiberAnalysisDialog {
                     + "/blob/main/docs/COLLAGEN_SETTINGS.md";
     // Distinct title for the Suggest/tuning popups, so the dialog-manager extension doesn't
     // confuse them with the main dialog (which shares TITLE).
-    private static final String SUGGEST_TITLE = "TME Quant - Suggest parameters";
+    private static final String SUGGEST_TITLE = "Fiber Tracing - Suggest parameters";
     private static final int PREVIEW_MAX = 400; // per-canvas cap (two stacked previews)
     // Tiling (in analysed pixels): FIRE memory scales with seed count, so large
     // regions are split into overlapping tiles and processed piece by piece.
     private static final int TILE_CORE = 768; // tile core size
     private static final int TILE_OVERLAP = 96; // margin so seam-crossing fibers are traced
     private static final int MAX_TILES = 64; // soft cap on tile COUNT (grow tiles to stay under it)
-    // Hard cap on tile SIZE (set in Preferences ▸ TME Quant, default 2048): even a huge region
+    // Hard cap on tile SIZE (set in Preferences ▸ Fiber Tracing, default 2048): even a huge region
     // never balloons a tile past this (analysed px per side). Without it, a whole-slide region at
     // ds=1 grew each of 64 tiles to ~11k px (~129 MP), which froze/OOM'd the preview and choked FIRE.
     // Bigger => fewer tiles (faster, fewer server round-trips) but heavier per tile.
@@ -390,7 +390,7 @@ public final class FiberAnalysisDialog {
             pendingImage = newData; // apply once the current analysis finishes (see setBusy)
             return;
         }
-        logger.info("TME Quant: active image changed — rebinding the dialog to the new image.");
+        logger.info("Fiber Tracing: active image changed — rebinding the dialog to the new image.");
         clearLiveOverlay(); // a live overlay belongs to the OLD viewer/image
         // 1. Detach listeners from the OLD hierarchy.
         if (hierarchy != null) {
@@ -495,7 +495,7 @@ public final class FiberAnalysisDialog {
         if (ridgeCheck != null) {
             ridgeCheck.setSelected(FiberSocketPreferences.lastRidge());
         }
-        logger.info("TME Quant: restored last-used settings for this image.");
+        logger.info("Fiber Tracing: restored last-used settings for this image.");
     }
 
     /** Set a Double spinner, clamped to its value-factory range (a stored value can be off-range). */
@@ -560,7 +560,7 @@ public final class FiberAnalysisDialog {
                         + "(max tile size × downsample × pixel size). Bigger tiles = fewer, faster "
                         + "round-trips but heavier each; a huge region makes MORE tiles rather than "
                         + "giant ones. To change the cap, edit \"Max tile size\" in "
-                        + "Preferences ▸ TME Quant."));
+                        + "Preferences ▸ Fiber Tracing."));
 
         // Compute the global intensity stats for the chosen channel, then build the
         // threshold spinner in NATIVE units (the same values shown when mousing over
@@ -1941,7 +1941,7 @@ public final class FiberAnalysisDialog {
             applyingPreset = was;
         }
         unitRelabelers.forEach(Runnable::run);
-        logger.info("TME Quant: this image is in {}, so the distance settings now show the values "
+        logger.info("Fiber Tracing: this image is in {}, so the distance settings now show the values "
                 + "last used in {}.", unitLabel(), unitLabel());
     }
 
@@ -2078,7 +2078,7 @@ public final class FiberAnalysisDialog {
             if (normHiNative <= normLoNative) {
                 normHiNative = statMaxNative > normLoNative ? statMaxNative : normLoNative + 1.0;
             }
-            logger.info("TME Quant stats: channel={} min={} max={} normHi(99.5%)={}",
+            logger.info("Fiber Tracing stats: channel={} min={} max={} normHi(99.5%)={}",
                     channel, statMinNative, statMaxNative, normHiNative);
         } catch (Exception e) {
             logger.warn("Could not compute channel stats", e);
@@ -2166,7 +2166,7 @@ public final class FiberAnalysisDialog {
                 tileSampleNative = tsf;
                 updateThresholdFeedback();
             });
-        }, "tmequant-tilesample").start();
+        }, "fibertracing-tilesample").start();
     }
 
     private void applyStatsToThresholdSpinner() {
@@ -2309,7 +2309,7 @@ public final class FiberAnalysisDialog {
                             + "on the fiber server)");
                 }
             });
-        }, "tmequant-capabilities");
+        }, "fibertracing-capabilities");
         t.setDaemon(true);
         t.start();
     }
@@ -2582,12 +2582,12 @@ public final class FiberAnalysisDialog {
 
     private void saveSettings(Stage owner) {
         JsonObject root = new JsonObject();
-        root.addProperty("tmequant_settings_version", 2);
+        root.addProperty("fiber_tracing_settings_version", 2);
         root.addProperty("unit", unitLabel()); // µm vs px — distances are interpreted in this unit
         root.add("params", settingsToJson());
         FileChooser fc = new FileChooser();
-        fc.setTitle("Save TME Quant settings");
-        fc.setInitialFileName("tmequant-settings.json");
+        fc.setTitle("Save Fiber Tracing settings");
+        fc.setInitialFileName("fibertracing-settings.json");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON", "*.json"));
         applySettingsDir(fc);
         File f = fc.showSaveDialog(owner);
@@ -2610,7 +2610,7 @@ public final class FiberAnalysisDialog {
     /** Load settings from a user-chosen .json file and apply them to the dialog. */
     private void loadSettings(Stage owner) {
         FileChooser fc = new FileChooser();
-        fc.setTitle("Load TME Quant settings");
+        fc.setTitle("Load Fiber Tracing settings");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON", "*.json"));
         applySettingsDir(fc);
         File f = fc.showOpenDialog(owner);
@@ -2637,8 +2637,8 @@ public final class FiberAnalysisDialog {
                         + "and keep this image's values. Everything else was loaded.",
                         savedUnit, unitLabel()));
             }
-            int version = root.has("tmequant_settings_version")
-                    ? root.get("tmequant_settings_version").getAsInt() : 1;
+            int version = root.has("fiber_tracing_settings_version")
+                    ? root.get("fiber_tracing_settings_version").getAsInt() : 1;
             if (version < 2 && (p.has("fiberDir") || p.has("fireFlen") || p.has("maxSpace")
                     || p.has("dangLen"))) {
                 Dialogs.showWarningNotification(TITLE, "This settings file is from before 0.2.4: "
@@ -3304,7 +3304,7 @@ public final class FiberAnalysisDialog {
             } finally {
                 endPreviewLog(previewLog);
             }
-        }, "tmequant-preview").start();
+        }, "fibertracing-preview").start();
     }
 
     private void statusAsync(String msg) {
@@ -3590,7 +3590,7 @@ public final class FiberAnalysisDialog {
                 logger.error("Grid search failed", ex);
                 fail("Grid search failed: " + ex.getMessage());
             }
-        }, "tmequant-gridsearch").start();
+        }, "fibertracing-gridsearch").start();
     }
 
     /** Raise the downsample until the longest analysed side is within the search cap. */
@@ -3911,7 +3911,7 @@ public final class FiberAnalysisDialog {
                     Dialogs.showErrorMessage(TITLE, "Project tuning failed: " + ex.getMessage());
                 });
             }
-        }, "tmequant-project-tuning").start();
+        }, "fibertracing-project-tuning").start();
     }
 
     // ==================================================================================
@@ -4294,7 +4294,7 @@ public final class FiberAnalysisDialog {
                     setBusy(false, wasStopped ? "Batch stopped." : "Batch analysis done.");
                 });
             }
-        }, "tmequant-batch").start();
+        }, "fibertracing-batch").start();
     }
 
     /** Open the "Run across project" dialog (apply current params to many images). */
@@ -5578,7 +5578,7 @@ public final class FiberAnalysisDialog {
         List<java.util.concurrent.Future<FiberSocketClient.AnalyzeResponse>> pending = null;
         if (tileWorkers > 1) {
             tilePool = java.util.concurrent.Executors.newFixedThreadPool(tileWorkers, r -> {
-                Thread th = new Thread(r, "tmequant-tile");
+                Thread th = new Thread(r, "fibertracing-tile");
                 th.setDaemon(true);
                 return th;
             });
@@ -5782,7 +5782,7 @@ public final class FiberAnalysisDialog {
             } catch (InterruptedException ignored) {
                 // stopped when postprocess returns
             }
-        }, "tmequant-stitch-ticker");
+        }, "fibertracing-stitch-ticker");
         ticker.setDaemon(true);
         ticker.start();
         FiberSocketClient.AnalyzeResponse pr;
@@ -5993,7 +5993,7 @@ public final class FiberAnalysisDialog {
                 logger.error("Test-export failed", ex);
                 fail("Test-export failed: " + ex.getMessage());
             }
-        }, "tmequant-testexport").start();
+        }, "fibertracing-testexport").start();
     }
 
     private static void writeB64Png(java.nio.file.Path p, String b64) throws java.io.IOException {
@@ -6349,7 +6349,7 @@ public final class FiberAnalysisDialog {
             } catch (Exception ex) { // noqa
                 logger.warn("Background read for preview failed: {}", ex.getMessage());
             }
-        }, "tmequant-bg").start();
+        }, "fibertracing-bg").start();
     }
 
     /** Canvas display scale for a gw x gh background. */
@@ -6579,7 +6579,7 @@ public final class FiberAnalysisDialog {
                 pickedTileOverlay = null; // force a rebuild for the new tile
                 redrawMask();
             });
-        }, "tmequant-preview-tile").start();
+        }, "fibertracing-preview-tile").start();
     }
 
     /**
@@ -7352,7 +7352,7 @@ public final class FiberAnalysisDialog {
                 fail("Apply to chosen area failed: " + ex.getMessage()
                         + (kept > 0 ? " (" + kept + " fibers from completed tiles left in place)" : ""));
             }
-        }, "tmequant-commit").start();
+        }, "fibertracing-commit").start();
     }
 
     /**
@@ -7483,7 +7483,7 @@ public final class FiberAnalysisDialog {
                     endPreviewLog(tileLog);
                 }
             }
-        }, "tmequant-tileview").start();
+        }, "fibertracing-tileview").start();
     }
 
     /** Show a yes/no confirm dialog and return the answer, from any thread (blocks a worker thread). */

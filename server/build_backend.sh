@@ -22,7 +22,7 @@ if [[ "${MSYSTEM:-}" != "UCRT64" ]]; then
 fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="${TMEQUANT_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
+REPO="${FIBER_TRACING_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
 CPP="$REPO/src/ctfire_py/CPP"
 DEST="$REPO/src/ctfire_py"
 if [[ ! -d "$CPP" ]]; then

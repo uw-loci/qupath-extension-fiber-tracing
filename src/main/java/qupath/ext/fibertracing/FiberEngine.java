@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;

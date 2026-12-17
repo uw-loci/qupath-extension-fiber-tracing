@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0
+
+**TME Quant is now Fiber Tracing.** The extension offers several fiber tracers (FIRE through LOCI's
+tme-quant, Flow and Centerline), so it is named for what it does. The repository moved to
+[uw-loci/qupath-extension-fiber-tracing](https://github.com/uw-loci/qupath-extension-fiber-tracing);
+the old address redirects there.
+
+What changes for users:
+- The menu is **Extensions > Fiber Tracing**, and the interactive dialog is **Trace Fibers...**
+  (formerly *Analyze fibers in selected region...*). The TACS entry is **Trace Fibers + TACS
+  (boundary = selection)...**. Windows and the Preferences page are titled *Fiber Tracing*.
+- The jar is `qupath-extension-fiber-tracing-<version>-all.jar`. **Delete the old
+  `qupath-extension-tme-quant-*.jar`** from the QuPath extensions folder, or QuPath loads both.
+- Saved dialog settings are copied from the old names on the first start, once; nothing is lost.
+- Scripts: the scripting class is now `qupath.ext.fibertracing.FiberTracing`
+  (`FiberTracing.detectFibers(...)` and friends). The old `TMEQuant` class is gone, so update
+  scripts that call it.
+- Server: the launcher is `fiber_tracing_server.bat` and the download is
+  `fiber-tracing-server-<version>.zip`. `tmequant_server.bat` remains as a stub that starts the new
+  launcher, so existing shortcuts and saved launcher paths keep working. An install already set
+  up under the old name is reused without running the first-time setup again. The server's
+  environment variables are now `FIBER_TRACING_*` (formerly `TMEQUANT_*`).
+- The README now leads with the choice of tracers and says where to get tme-quant for FIRE.
+
+Tracing results are unchanged.
+
 ## 0.2.9
 
 **FIRE is optional: the server runs the Flow and Centerline tracers without it.** Until now the

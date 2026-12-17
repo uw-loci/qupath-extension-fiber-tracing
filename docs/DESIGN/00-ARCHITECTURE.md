@@ -1,6 +1,6 @@
-# TME Quant — System Architecture (Design Doc 00)
+# Fiber Tracing — System Architecture (Design Doc 00)
 
-> Design-doc set covering how the TME Quant collagen-fiber analysis system is *supposed* to
+> Design-doc set covering how the Fiber Tracing collagen-fiber analysis system is *supposed* to
 > work and how the parts fit together. Written 2026-08. Read this file first; the numbered
 > companions go deeper on each part.
 >
@@ -15,7 +15,7 @@
 
 ## 1. What the system does
 
-TME Quant lets a QuPath user select a region of a collagen image, run the **CT-FIRE**
+Fiber Tracing lets a QuPath user select a region of a collagen image, run the **CT-FIRE**
 fiber-extraction algorithm on it, preview the traced fibers, and commit them back into QuPath as
 objects — optionally classified by **TACS** (Tumour-Associated Collagen Signatures) relative to a
 tumour boundary. It can also **tune** detection parameters against hand-traced ground-truth fibers
@@ -29,7 +29,7 @@ QuPath extension. Instead the extension is a thin **socket client** and the math
 
 ```
 ┌─────────────────────────────┐        TCP 127.0.0.1:5101        ┌──────────────────────────────┐
-│ QuPath + TME Quant extension │  ── 8-byte cmd + framed bytes ──▶│ Python FIRE socket server     │
+│ QuPath + Fiber Tracing extension │  ── 8-byte cmd + framed bytes ──▶│ Python FIRE socket server     │
 │ (Java / JavaFX)              │                                  │ fiber_socket_server.py        │
 │                              │◀── length-prefixed JSON reply ───│                               │
 │  • menus, dialog, preview    │                                  │  • protocol dispatch          │
@@ -48,14 +48,14 @@ QuPath extension. Instead the extension is a thin **socket client** and the math
 
 | Part | Language | Repo / location | Redistributed? |
 |---|---|---|---|
-| **QuPath extension** | Java 21 (QuPath 0.7) | `qupath-extension-tme-quant/` | Yes (Apache-2.0) |
+| **QuPath extension** | Java 21 (QuPath 0.7) | `qupath-extension-fiber-tracing/` | Yes (Apache-2.0) |
 | **Socket server + scripts** | Python 3.14 (Windows/MSYS2) | `fiber_socket_bridge/` | Yes |
 | **FIRE pipeline (`tme-quant`)** | Python + compiled C++ | obtained separately, sits next to `fiber_socket_bridge` as `../tme-quant` | **No** (own license) |
 | **MSYS2 UCRT64** | — | `C:\msys64` (or `MSYS2_ROOT`) | external install |
 
 The deploy layout on the analysis PC:
 ```
-<root>\                          e.g. D:\python_microscope_server\tmequant\
+<root>\                          e.g. D:\python_microscope_server\fiber_tracing\
   fiber_socket_bridge\           server scripts + fiber_socket_server.py
   tme-quant\                     the FIRE pipeline (sibling; note the hyphen)
   venv_fire\                     Python venv created by setup (system-site-packages)

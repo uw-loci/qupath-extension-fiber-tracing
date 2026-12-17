@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -156,7 +156,7 @@ public final class ScopeSection extends VBox {
     private void openImageChooser() {
         Project<BufferedImage> project = qupath.getProject();
         if (project == null) {
-            Dialogs.showWarningNotification("TME Quant", "No project is open.");
+            Dialogs.showWarningNotification("Fiber Tracing", "No project is open.");
             return;
         }
         ProjectImageSelector.showDialog(qupath.getStage(), project, pickerTitle,

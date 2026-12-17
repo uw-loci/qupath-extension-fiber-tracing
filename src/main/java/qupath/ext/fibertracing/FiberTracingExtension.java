@@ -1,27 +1,28 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import javafx.application.Platform;
 import javafx.scene.control.MenuItem;
 import qupath.fx.dialogs.Dialogs;
 import qupath.lib.gui.QuPathGUI;
 import qupath.lib.gui.extensions.QuPathExtension;
+import qupath.lib.gui.prefs.PathPrefs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Entry point for the TME Quant extension.
+ * Entry point for the Fiber Tracing extension.
  *
- * <p>Adds an <b>Extensions &gt; TME Quant</b> menu that opens an interactive
+ * <p>Adds an <b>Extensions &gt; Fiber Tracing</b> menu that opens an interactive
  * dialog: pick the collagen channel, tune the FIRE thresholding/segmentation
  * settings, preview the detected fibers over the region, then commit them as
  * line/polyline annotations or detections (optionally TACS-classified against a
  * selected boundary). Talks to the Python FIRE server over a socket, mirroring
  * the qpsc &lt;-&gt; microscope_command_server pattern.</p>
  */
-public final class TMEQuantExtension implements QuPathExtension {
+public final class FiberTracingExtension implements QuPathExtension {
 
-    private static final Logger logger = LoggerFactory.getLogger(TMEQuantExtension.class);
-    private static final String EXTENSION_NAME = "TME Quant";
+    private static final Logger logger = LoggerFactory.getLogger(FiberTracingExtension.class);
+    private static final String EXTENSION_NAME = "Fiber Tracing";
 
     private boolean installed = false;
 
@@ -32,8 +33,9 @@ public final class TMEQuantExtension implements QuPathExtension {
 
     @Override
     public String getDescription() {
-        return "Runs the TMEQuant FIRE fiber pipeline on a region via a Python socket "
-                + "server, with an interactive preview, and draws the fibers as objects.";
+        return "Traces collagen fibers in a region with a choice of tracers (FIRE from LOCI's "
+                + "tme-quant, Flow or Centerline), run by a local Python server, with an interactive "
+                + "preview, and adds the fibers as QuPath objects.";
     }
 
     @Override
@@ -42,6 +44,7 @@ public final class TMEQuantExtension implements QuPathExtension {
             return;
         }
         installed = true;
+        copyOldPreferences();
         addMenuItems(qupath);
         registerPreferences(qupath);
         // Cyclic colormaps for angle measurement maps, where 0 and 180 degrees are the SAME
@@ -52,11 +55,11 @@ public final class TMEQuantExtension implements QuPathExtension {
     private void addMenuItems(QuPathGUI qupath) {
         var menu = qupath.getMenu("Extensions>" + EXTENSION_NAME, true);
 
-        MenuItem analyzeItem = new MenuItem("Analyze fibers in selected region...");
+        MenuItem analyzeItem = new MenuItem("Trace Fibers...");
         analyzeItem.disableProperty().bind(qupath.imageDataProperty().isNull());
         analyzeItem.setOnAction(e -> FiberAnalysisDialog.show(qupath, false));
 
-        MenuItem tacsItem = new MenuItem("Analyze fibers + TACS (boundary = selection)...");
+        MenuItem tacsItem = new MenuItem("Trace Fibers + TACS (boundary = selection)...");
         tacsItem.disableProperty().bind(qupath.imageDataProperty().isNull());
         tacsItem.setOnAction(e -> FiberAnalysisDialog.show(qupath, true));
 
@@ -72,6 +75,38 @@ public final class TMEQuantExtension implements QuPathExtension {
         menu.getItems().addAll(analyzeItem, tacsItem, pingItem, selfTestItem, launcherItem);
     }
 
+    /**
+     * Copies settings saved under the extension's former name ("tmequant." keys) to the
+     * "fibertracing." keys, once, before any preference is created. Keys already set under the
+     * new name are left alone; the old keys are not deleted.
+     */
+    private static void copyOldPreferences() {
+        try {
+            var prefs = PathPrefs.getUserPreferences();
+            if (prefs.get("fibertracing.copiedOldSettings", null) != null) {
+                return;
+            }
+            int n = 0;
+            for (String key : prefs.keys()) {
+                if (key.startsWith("tmequant.")) {
+                    String newKey = "fibertracing." + key.substring("tmequant.".length());
+                    String value = prefs.get(key, null);
+                    if (value != null && prefs.get(newKey, null) == null) {
+                        prefs.put(newKey, value);
+                        n++;
+                    }
+                }
+            }
+            prefs.put("fibertracing.copiedOldSettings", "true");
+            prefs.flush();
+            if (n > 0) {
+                logger.info("Copied {} settings saved under the extension's former name (TME Quant)", n);
+            }
+        } catch (Exception ex) {
+            logger.warn("Could not copy settings saved under the extension's former name", ex);
+        }
+    }
+
     /** Surface the server launcher + auto-launch settings in QuPath's Preferences pane. */
     private void registerPreferences(QuPathGUI qupath) {
         try {
@@ -79,12 +114,12 @@ public final class TMEQuantExtension implements QuPathExtension {
             pane.addPropertyPreference(
                     FiberSocketPreferences.serverLauncherProperty(), String.class,
                     "Fiber server launcher", EXTENSION_NAME,
-                    "Path to the launcher (e.g. tmequant_server.bat) QuPath runs to start the "
+                    "Path to the launcher (e.g. fiber_tracing_server.bat) QuPath runs to start the "
                             + "Python FIRE server when it isn't already running.");
             pane.addPropertyPreference(
                     FiberSocketPreferences.autoLaunchProperty(), Boolean.class,
                     "Auto-launch fiber server", EXTENSION_NAME,
-                    "When the TME Quant dialog opens and the server isn't reachable, automatically "
+                    "When the Fiber Tracing dialog opens and the server isn't reachable, automatically "
                             + "run the configured launcher above and wait for it to start.");
             pane.addPropertyPreference(
                     FiberSocketPreferences.maxTileDimProperty(), Double.class,
@@ -95,7 +130,7 @@ public final class TMEQuantExtension implements QuPathExtension {
                             + "the resulting physical tile size next to Downsample. Default 2048.");
         } catch (Exception ex) {
             // Non-fatal: the prefs are still persisted and settable via the menu item.
-            logger.warn("Could not register TME Quant preferences in the Preferences pane", ex);
+            logger.warn("Could not register Fiber Tracing preferences in the Preferences pane", ex);
         }
     }
 
@@ -129,10 +164,10 @@ public final class TMEQuantExtension implements QuPathExtension {
             } catch (Exception ex) {
                 logger.warn("Ping failed", ex);
                 Platform.runLater(() -> Dialogs.showErrorMessage(
-                        EXTENSION_NAME,
+                        EXTENSION_NAME + " - Error",
                         String.format("Could not reach fiber server at %s:%d%n%s",
                                 host, port, ex.getMessage())));
             }
-        }, "tmequant-ping").start();
+        }, "fibertracing-ping").start();
     }
 }

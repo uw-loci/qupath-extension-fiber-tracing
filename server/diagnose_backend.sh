@@ -11,7 +11,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="${TMEQUANT_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
+REPO="${FIBER_TRACING_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
 
 # Use the venv python if it exists (the server's actual interpreter), else system.
 source "$HERE/venv_common.sh" 2>/dev/null || true

@@ -2,11 +2,12 @@ cff-version: 1.2.0
 message: >-
   If you use this extension, please cite it together with the underlying
   methods (CT-FIRE, CurveAlign, QuPath) listed in the README.
-title: "qupath-extension-TME-Quant"
+title: "qupath-extension-fiber-tracing"
 abstract: >-
-  A QuPath extension for collagen fiber analysis: it drives the TMEQuant FIRE
-  fiber-extraction pipeline over a local socket, with interactive preview,
-  supervised parameter tuning, and TACS classification.
+  A QuPath extension for tracing collagen fibers, with a choice of tracers
+  (FIRE through LOCI's tme-quant, an orientation-field Flow tracer, and a
+  medial-axis Centerline tracer), interactive preview, supervised parameter
+  tuning, and TACS classification. Formerly named TME Quant.
 authors:
   - family-names: Nelson
     given-names: Michael S.
@@ -31,6 +32,18 @@ references:
     journal: Scientific Reports
     volume: "7"
     notes: "16878"
+  - type: article
+    title: >-
+      An algorithm for extracting the network geometry of three-dimensional
+      collagen gels
+    authors:
+      - family-names: Stein
+        given-names: Andrew M.
+    year: 2008
+    journal: Journal of Microscopy
+    volume: "232"
+    doi: "10.1111/j.1365-2818.2008.02141.x"
+    notes: "3:463-475 (FIRE)"
   - type: article
     title: >-
       Computational segmentation of collagen fibers from second-harmonic

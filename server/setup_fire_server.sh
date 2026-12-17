@@ -60,20 +60,20 @@ fi
 echo "   Flow and Centerline: OK"
 
 # 4. FIRE is optional. It needs the tme-quant folder (default: F:\CTFireTest\tme-quant ==
-#    sibling of this folder; override by exporting TMEQUANT_REPO) and its compiled engine.
-REPO="${TMEQUANT_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
+#    sibling of this folder; override by exporting FIBER_TRACING_REPO) and its compiled engine.
+REPO="${FIBER_TRACING_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
 if [[ ! -d "$REPO/src/ctfire_py" ]]; then
   echo
   echo "-- FIRE is not installed: no tme-quant folder at $REPO"
   echo "   The server will run the Flow and Centerline tracers. To add FIRE later, copy the"
-  echo "   'tme-quant' folder there (or export TMEQUANT_REPO) and run this script again."
+  echo "   'tme-quant' folder there (or export FIBER_TRACING_REPO) and run this script again."
   echo
   echo "== Setup complete (Flow and Centerline). =="
   echo "Start the server with:   ./start_fire_server.sh"
   exit 0
 fi
 echo "-- Using repo: $REPO"
-rm -f "$HERE/.tmequant_fire_ok"
+rm -f "$HERE/.fiber_tracing_fire_ok"
 
 # 5. Validate every import FIRE needs, including the compiled C++ engine.
 #    If the (prebuilt) backend fails to load -- which happens when it was
@@ -120,7 +120,7 @@ if ! validate_backend; then
   fi
 fi
 
-touch "$HERE/.tmequant_fire_ok"
+touch "$HERE/.fiber_tracing_fire_ok"
 echo
 echo "== Setup complete (Flow, Centerline and FIRE). =="
 echo "Start the server with:   ./start_fire_server.sh"

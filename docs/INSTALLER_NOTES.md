@@ -12,12 +12,12 @@ these were paid for the hard way.
 QuPath (extension)                         Windows / MSYS2
   ServerLauncher.ensureReachable()
      ping 127.0.0.1:5101
-        down? ──ProcessBuilder──▶  tmequant_server.bat   (cmd.exe)
+        down? ──ProcessBuilder──▶  fiber_tracing_server.bat   (cmd.exe)
                                       │  finds/installs MSYS2 (asks first)
                                       │  cd /d "%~dp0."
                                       ▼
                                    msys2_shell.cmd -ucrt64 -defterm -no-start -here -c
-                                      "./tmequant_boot.sh <port>"      (MSYS2 UCRT64 bash)
+                                      "./fiber_tracing_boot.sh <port>"      (MSYS2 UCRT64 bash)
                                       │  marker-gated first-run setup
                                       ├─▶ pacman -Syu / -Su (first run)
                                       ├─▶ ./setup_fire_server.sh  (venv + deps + backend)
@@ -34,8 +34,8 @@ possible, because cmd's quoting is the main source of breakage.
 
 | File | Runs in | Role |
 |---|---|---|
-| `server/tmequant_server.bat` | cmd.exe | Entry point. Locate/ask-to-install MSYS2, then launch the UCRT64 shell. **Keep cmd logic minimal.** |
-| `server/tmequant_boot.sh` | MSYS2 bash | First-run setup (marker-gated) then launch. **All real logic lives here, not in the `.bat`.** |
+| `server/fiber_tracing_server.bat` | cmd.exe | Entry point. Locate/ask-to-install MSYS2, then launch the UCRT64 shell. **Keep cmd logic minimal.** |
+| `server/fiber_tracing_boot.sh` | MSYS2 bash | First-run setup (marker-gated) then launch. **All real logic lives here, not in the `.bat`.** |
 | `server/setup_fire_server.sh` | MSYS2 bash | One-time: pacman packages, create `venv_fire`, validate/rebuild the FIRE `.pyd`. Checks for `../tme-quant`. |
 | `server/start_fire_server.sh` | MSYS2 bash | Per-session launch of `fiber_socket_server.py` (port arg). Checks UCRT64 + venv + repo. |
 | `server/fiber_socket_server.py` | venv python | The socket server. Binds `127.0.0.1:5101`; graceful synthetic fallback. |
@@ -52,9 +52,9 @@ possible, because cmd's quoting is the main source of breakage.
    readable error**. An MSYS2 `.sh` with CRLF fails with `\r`-mangled "command not found".
    `.gitattributes` enforces this, but **verify after any scripted edit** (`grep -q $'\r' file`).
 2. **Keep the `msys2_shell.cmd -c "..."` string trivially simple.** Currently just
-   `"./tmequant_boot.sh %PORT%"`. **Never** put `$(...)`, escaped quotes (`\"`), braces `{}`,
+   `"./fiber_tracing_boot.sh %PORT%"`. **Never** put `$(...)`, escaped quotes (`\"`), braces `{}`,
    semicolons `;`, or parentheses inside it — cmd mangles them (see gotchas). Put logic in
-   `tmequant_boot.sh` instead.
+   `fiber_tracing_boot.sh` instead.
 3. **Don't `cd` to a path that ends in a backslash inside quotes.** `%~dp0`/`%HERE%` end in `\`,
    so `cd /d "%HERE%"` becomes `cd /d "...\""` where `\"` escapes the quote → syntax error. Use
    **`cd /d "%~dp0."`** (trailing dot).
@@ -70,7 +70,7 @@ possible, because cmd's quoting is the main source of breakage.
 ### "The syntax of the command is incorrect."
 - **Inline bash one-liner in `-c`.** Symptom: error right after the banner echoes. Cause: cmd
   mis-parses `{ ... }; ... ( ... )` / `&&` / `;` inside the `-c "..."`. Fix: move it into
-  `tmequant_boot.sh`; keep `-c` to a single script call.
+  `fiber_tracing_boot.sh`; keep `-c` to a single script call.
 - **`cd "$(cygpath -u '%HERE%')"` inside `-c`.** Same symptom. Cause: the `\"` toggles cmd's
   quote state off, exposing `$(` to cmd. Fix: don't `cd` inside `-c` at all — `cd /d "%~dp0."`
   in cmd first, then rely on `msys2_shell.cmd -here`.
@@ -133,14 +133,14 @@ defined once and each path must `goto`/`exit` so control doesn't fall into the n
   when **QuPath started**. So a non-default `MSYS2_ROOT` must be a *persistent* user var (`setx`)
   set **before** launching QuPath, and QuPath must be **restarted**. A per-session `set` won't
   reach the auto-launch. (Alternative: hardcode the `set "MSYS2_ROOT=..."` default in the `.bat`.)
-- Prefs involved: `tmequant.serverLauncher` (path), `tmequant.autoLaunchServer` (bool), surfaced
-  in QuPath *Preferences ▸ TME Quant* and the *Configure fiber server launcher…* menu item.
+- Prefs involved: `fibertracing.serverLauncher` (path), `fibertracing.autoLaunchServer` (bool), surfaced
+  in QuPath *Preferences ▸ Fiber Tracing* and the *Configure fiber server launcher…* menu item.
 
 ---
 
 ## First-run setup & idempotency
 
-- Gated by the marker file **`.tmequant_setup_ok`** in `fiber_socket_bridge/` (gitignored). Absent
+- Gated by the marker file **`.fiber_tracing_setup_ok`** in `fiber_socket_bridge/` (gitignored). Absent
   → run `pacman -Syu` + `pacman -Su` (two passes; first MSYS2 update may need it) + `setup_fire_server.sh`;
   on success `touch` the marker. Present → skip straight to launch.
 - `setup_fire_server.sh` is self-healing: if the prebuilt `.pyd` doesn't load it rebuilds from
@@ -162,8 +162,8 @@ defined once and each path must `goto`/`exit` so control doesn't fall into the n
 
 ## Release packaging
 
-- Two assets on the GitHub Release: `qupath-extension-tme-quant-<ver>-all.jar` and
-  `tmequant-server-<ver>.zip`.
+- Two assets on the GitHub Release: `qupath-extension-fiber-tracing-<ver>-all.jar` and
+  `fiber-tracing-server-<ver>.zip`.
 - The server zip is built from `server/` but staged under a top-level **`fiber_socket_bridge/`**
   folder so it extracts to the documented layout (`CTFireTest\fiber_socket_bridge\` next to
   `tme-quant\`). It **excludes** the compiled `.pyd`/`.so`, the `tme-quant` pipeline, venvs
@@ -172,8 +172,8 @@ defined once and each path must `goto`/`exit` so control doesn't fall into the n
   ```bash
   ./gradlew shadowJar                        # if Java changed
   rm -rf /tmp/pkg && mkdir -p /tmp/pkg/fiber_socket_bridge && cp server/* /tmp/pkg/fiber_socket_bridge/
-  ( cd /tmp/pkg && zip -rq tmequant-server-<ver>.zip fiber_socket_bridge/ )
-  gh release upload v<ver> build/libs/...-all.jar /tmp/pkg/tmequant-server-<ver>.zip --clobber
+  ( cd /tmp/pkg && zip -rq fiber-tracing-server-<ver>.zip fiber_socket_bridge/ )
+  gh release upload v<ver> build/libs/...-all.jar /tmp/pkg/fiber-tracing-server-<ver>.zip --clobber
   ```
 
 ---
@@ -184,6 +184,6 @@ defined once and each path must `goto`/`exit` so control doesn't fall into the n
 - [ ] Any `cd` to a `%~dp0`/`%HERE%` path → use `"%~dp0."`, not `"%HERE%"`. (rule 3)
 - [ ] Line endings: `.bat` CRLF, `.sh` LF — re-verify after scripted edits. (rule 1)
 - [ ] Every error branch `pause`s before `exit`. (rule 5)
-- [ ] `bash -n tmequant_boot.sh` / `python3 -c "import ast; ast.parse(open('fiber_socket_server.py').read())"`.
+- [ ] `bash -n fiber_tracing_boot.sh` / `python3 -c "import ast; ast.parse(open('fiber_socket_server.py').read())"`.
 - [ ] Rebuilt the server zip and re-uploaded to the Release (the repo `server/` is the source).
 - [ ] Flag that cmd/winget/MSYS2 behavior is **untested from the dev box** — verify on Windows.

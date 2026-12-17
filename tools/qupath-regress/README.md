@@ -1,6 +1,6 @@
 # QuPath regression checks
 
-`regress.py` runs TME Quant inside a real QuPath and checks what ends up in the hierarchy. It drives
+`regress.py` runs Fiber Tracing inside a real QuPath and checks what ends up in the hierarchy. It drives
 QuPath through the [qupath-mcp](https://github.com/earthmover-support/qupath-mcp) extension: it opens
 the Analyze dialog, sets controls by their labels, presses **Apply to chosen area**, and reads the
 result back with Groovy as a fingerprint (object count, classes, ROI length and sums of the main
@@ -17,7 +17,7 @@ python3 regress.py --record           # after an intended change: rewrite expect
 A run takes about 7 minutes and ends with `10/10 passed`, or a list of scenarios with the field that
 changed in each (`dialog.n: 88 -> 97`). For each failed scenario it also saves every open QuPath window
 (the dialog and the viewer) as PNGs in `$REGRESS_DIR/failures/<date>-<time>/`, plus a text outline
-of the open TME Quant dialogs with every control's value (a screenshot shows only the scrolled-to part),
+of the open Fiber Tracing dialogs with every control's value (a screenshot shows only the scrolled-to part),
 and lists the files. The main-window PNG is several MB on a HiDPI screen; nothing is saved for a pass.
 
 ## Scenarios
@@ -28,7 +28,7 @@ and lists the files. The main-window PNG is several MB on a HiDPI screen; nothin
 | `centerline_parallel` | the same for Centerline | 2400 px region |
 | `fire_parallel_requested` | FIRE with Parallel tiles 4 is unchanged and no tile times out | 1600 px region |
 | `fire_smoothing` | FIRE at Smoothing 1 on an unmodified tme-quant finds at least half the fibers it finds at Smoothing 0 (without the server's threshold compensation it finds about 5%) | the Smoothing 1 run |
-| `headless_vs_dialog` | `TMEQuant.detectFibersInAnnotations` equals the dialog on the same region; the dialog is opened at downsample 2 and switched to 1 first | both runs |
+| `headless_vs_dialog` | `FiberTracing.detectFibersInAnnotations` equals the dialog on the same region; the dialog is opened at downsample 2 and switched to 1 first | both runs |
 | `restrict_to_object` | fibres with both ends well inside an ellipse are unchanged by **Restrict to selected object** | the restricted run |
 | `tacs` | TACS against an ellipse boundary assigns several TACS classes | 3000 px region |
 | `batch_two_images` | **Run across project** over two images gives fibres in each, with a **Finished.** summary | per-image counts |
@@ -49,9 +49,9 @@ isolated FIRE worker and its in-process path return the same fibers, which holds
 - The fibre server on 127.0.0.1:5101.
 - `REGRESS_IMAGE`: the test image (default: the 16-bit liver birefringence tile used to record
   `expected.json`). The fingerprints belong to that image; record again for another one.
-- `REGRESS_DIR` (default `~/tmequant-regress`): where the two-image test project is created.
+- `REGRESS_DIR` (default `~/fiber-tracing-regress`): where the two-image test project is created.
 - `REGRESS_QUPATH_LOG`: QuPath's console output, which the script reads to tell when a run has
-  finished (default `~/tmequant-regress/qupath.out`, so start QuPath with its output sent there).
+  finished (default `~/fiber-tracing-regress/qupath.out`, so start QuPath with its output sent there).
 
 The script works on the open image in place: it clears its objects and never saves it.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end regression checks for TME Quant, run inside a real QuPath through qupath-mcp.
+"""End-to-end regression checks for Fiber Tracing, run inside a real QuPath through qupath-mcp.
 
 The Python harness proves the fiber server; this proves the QuPath side: the dialog, the batch
 dialog, the headless API, run logs and the objects that end up in the hierarchy. Each scenario
@@ -33,12 +33,12 @@ CONFIG = {
     "port": os.environ.get("MCP_PORT", "51516"),
     "image": os.environ.get("REGRESS_IMAGE",
                             "/mnt/h/hclaude/JOVE/liver_L002_1_20x_42841_11994_7.0_biref_003.ome.tif"),
-    "workdir": os.environ.get("REGRESS_DIR", os.path.expanduser("~/tmequant-regress")),
+    "workdir": os.environ.get("REGRESS_DIR", os.path.expanduser("~/fiber-tracing-regress")),
     "qupath_log": os.environ.get("REGRESS_QUPATH_LOG",
-                                 os.path.expanduser("~/tmequant-regress/qupath.out")),
+                                 os.path.expanduser("~/fiber-tracing-regress/qupath.out")),
     "expected": os.path.join(HERE, "expected.json"),
 }
-DIALOG = "TME Quant - Analyze region"
+DIALOG = "Fiber Tracing - Trace Fibers"
 BATCH = "Run across project"
 
 
@@ -75,13 +75,13 @@ class Mcp:
     def connect(self):
         self._post({"method": "initialize", "params": {
             "protocolVersion": "2025-06-18", "capabilities": {},
-            "clientInfo": {"name": "tmequant-regress", "title": "TME Quant regression", "version": "1"}}})
+            "clientInfo": {"name": "fiber-tracing-regress", "title": "Fiber Tracing regression", "version": "1"}}})
         self._post({"method": "notifications/initialized"})
         # Newer qupath-mcp builds (0.1.5-log.4+) ask each client to name itself and append a
         # reminder to every reply until it does; older builds have no qupath_hello.
         try:
-            self.call("qupath_hello", agent=os.environ.get("MCP_AGENT", "TMEQUANT"),
-                      purpose=os.environ.get("MCP_PURPOSE", "TME Quant regression / runs"))
+            self.call("qupath_hello", agent=os.environ.get("MCP_AGENT", "FIBER_TRACING"),
+                      purpose=os.environ.get("MCP_PURPOSE", "Fiber Tracing regression / runs"))
         except RuntimeError:
             pass
 
@@ -203,7 +203,7 @@ def close_dialogs(q):
 
 def open_dialog(q):
     close_dialogs(q)
-    q.call("qupath_menu", path="Extensions>TME Quant>Analyze fibers in selected region...")
+    q.call("qupath_menu", path="Extensions>Fiber Tracing>Trace Fibers...")
     q.call("qupath_wait", text="Apply to chosen area", window=DIALOG, timeout_s=60)
     q.groovy(f'''def w = window("{DIALOG}")
 fx {{ w.scene.root.lookupAll(".titled-pane").each {{ it.setExpanded(true) }} }}
@@ -326,7 +326,7 @@ def s_fire_smoothing(q):
 
 
 def s_headless_vs_dialog(q):
-    """TMEQuant.detectFibers on an annotation vs the dialog on the same region, FIRE defaults."""
+    """FiberTracing.detectFibers on an annotation vs the dialog on the same region, FIRE defaults."""
     reset_hierarchy(q, rects=[(4000, 2500, 1600, 1600)], named=["region"])
     # Open at downsample 2 and switch to 1 in the open dialog: the dialog used to keep the stats of
     # the downsample it opened at, so this is the path that diverged from the headless API.
@@ -339,8 +339,8 @@ def s_headless_vs_dialog(q):
     dialog = fingerprint(q)
     close_dialogs(q)
     remove_fibres(q)
-    n, _ = q.groovy('''import qupath.ext.tmequant.TMEQuant
-return TMEQuant.detectFibersInAnnotations(qupath.getImageData())''')
+    n, _ = q.groovy('''import qupath.ext.fibertracing.FiberTracing
+return FiberTracing.detectFibersInAnnotations(qupath.getImageData())''')
     time.sleep(1)
     headless = fingerprint(q)
     fails = []

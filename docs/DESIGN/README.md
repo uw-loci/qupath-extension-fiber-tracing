@@ -1,6 +1,6 @@
-# TME Quant — Design Docs
+# Fiber Tracing — Design Docs
 
-A from-the-code breakdown of how the TME Quant collagen-fiber system works and how the parts fit
+A from-the-code breakdown of how the Fiber Tracing collagen-fiber system works and how the parts fit
 together. Written 2026-08 after an extended debugging session; reflects the current code including
 the recent normalization floor, self-test, and diagnostic-logging additions.
 
@@ -25,7 +25,7 @@ the recent normalization floor, self-test, and diagnostic-logging additions.
 
 ## One-paragraph summary
 
-QuPath's TME Quant extension is a thin **socket client**; all fiber math runs in a separate
+QuPath's Fiber Tracing extension is a thin **socket client**; all fiber math runs in a separate
 **Python server** that wraps the compiled **CT-FIRE** engine. The extension reads a region's
 pixels, **prescales them to 0-255** against a global white point, maps the user's native
 **threshold** to FIRE's `thresh_im2`, converts µm distances to analysed pixels, and sends a region

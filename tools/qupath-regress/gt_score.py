@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Score FIRE against hand-traced fibres, the way Gurrala et al. 2021 count oversegmentation.
 
-Runs TMEQuant.detectFibersInSelected inside a real QuPath (through qupath-mcp, like regress.py) on
+Runs FiberTracing.detectFibersInSelected inside a real QuPath (through qupath-mcp, like regress.py) on
 an area annotation that holds hand-traced LINE annotations, once per named parameter set, and
 scores each run:
 
@@ -66,8 +66,8 @@ return groovy.json.JsonOutput.toJson([box: [r.getBoundsX(), r.getBoundsY(), r.ge
 '''
 
 GROOVY_THRESHOLD = r'''
-import qupath.ext.tmequant.FiberEngine
-import qupath.ext.tmequant.FiberParams
+import qupath.ext.fibertracing.FiberEngine
+import qupath.ext.fibertracing.FiberParams
 def srv = qupath.getImageData().getServer()
 def target = %(target)d
 def (rx, ry, rw, rh) = [%(nx)d, %(ny)d, %(nw)d, %(nh)d]
@@ -81,14 +81,14 @@ return groovy.json.JsonOutput.toJson([threshold: Math.round(hi), thresh_im2: im2
 
 # The settings GROOVY_RUN changes, as JSON (unit-scoped ones for a calibrated image, as it uses).
 GROOVY_SAVE_PREFS = r'''
-import qupath.ext.tmequant.FiberSocketPreferences as P
+import qupath.ext.fibertracing.FiberSocketPreferences as P
 return groovy.json.JsonOutput.toJson([threshold: P.getThreshold(), downsample: P.downsampleProperty().get(),
     minlen: P.minLengthProperty().forUnit(true).get(), seed: P.seedSpacingProperty().forUnit(true).get(),
     extra: P.extraParamsProperty().get()])
 '''
 
 GROOVY_RESTORE_PREFS = r'''
-import qupath.ext.tmequant.FiberSocketPreferences as P
+import qupath.ext.fibertracing.FiberSocketPreferences as P
 def s = new groovy.json.JsonSlurper().parseText(new String('%(saved_b64)s'.decodeBase64(), 'UTF-8'))
 P.setThreshold(s.threshold as double)
 P.downsampleProperty().set(s.downsample as double)
@@ -100,8 +100,8 @@ return 1
 '''
 
 GROOVY_RUN = r'''
-import qupath.ext.tmequant.FiberSocketPreferences as P
-import qupath.ext.tmequant.TMEQuant
+import qupath.ext.fibertracing.FiberSocketPreferences as P
+import qupath.ext.fibertracing.FiberTracing
 def d = qupath.getImageData()
 def h = d.getHierarchy()
 h.removeObjects(h.getDetectionObjects(), true)
@@ -112,7 +112,7 @@ P.seedSpacingProperty().forUnit(true).set(%(seed)s)
 P.extraParamsProperty().set('%(extra)s')
 def box = h.getAnnotationObjects().find { it.getROI().isArea() }
 h.getSelectionModel().setSelectedObject(box)
-def n = TMEQuant.detectFibersInSelected(d)
+def n = FiberTracing.detectFibersInSelected(d)
 def det = h.getDetectionObjects().findAll { it.getPathClass()?.toString() == "Fiber" }
 return groovy.json.JsonOutput.toJson([n: n, fibres: det.collect { o ->
     o.getROI().getAllPoints().collect { pt -> [pt.getX(), pt.getY()] } }])

@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;

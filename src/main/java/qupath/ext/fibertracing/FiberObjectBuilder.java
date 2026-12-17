@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -406,7 +406,7 @@ public final class FiberObjectBuilder {
     }
 
     /**
-     * PathClass for a TACS label, using the canonical TMEQuant colours
+     * PathClass for a TACS label, using the canonical tme-quant colors
      * (TACS-3 red / invasive, TACS-2 green / parallel, TACS-1 blue / random).
      */
     private static PathClass tacsClass(String tacs) {

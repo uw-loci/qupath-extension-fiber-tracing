@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -24,7 +24,7 @@ import qupath.lib.roi.interfaces.ROI;
 /**
  * Headless scripting API for TME-Quant FIRE fibre detection on a SINGLE image.
  *
- * <p>Tune the parameters once in the "Analyze fibers" dialog (they persist), then drive detection
+ * <p>Tune the parameters once in the "Trace Fibers" dialog (they persist), then drive detection
  * from a QuPath script with no dialog. Because each call works on one {@link ImageData}, it composes
  * with QuPath's "Run → Run for project" (which iterates images for you and saves each one) and the
  * headless {@code QuPath script} CLI, and it also works on a single image with no project open (a
@@ -34,15 +34,15 @@ import qupath.lib.roi.interfaces.ROI;
  * automatically; in a standalone script call {@code imageData} is saved by your own
  * {@code entry.saveImageData(...)} or QuPath's normal flow.</p>
  *
- * <p>The FIRE socket server must be running (Extensions ▸ TME Quant ▸ Ping fiber server, or your
+ * <p>The FIRE socket server must be running (Extensions ▸ Fiber Tracing ▸ Ping fiber server, or your
  * launcher). A failure to reach it throws a {@link RuntimeException} explaining that.</p>
  *
  * <pre>{@code
  * // Groovy, e.g. under Run -> Run for project:
- * import qupath.ext.tmequant.TMEQuant
- * int n = TMEQuant.detectFibers(getCurrentImageData())          // whole image, tuned params
+ * import qupath.ext.fibertracing.FiberTracing
+ * int n = FiberTracing.detectFibers(getCurrentImageData())          // whole image, tuned params
  * // or inside your collagen annotations:
- * // int n = TMEQuant.detectFibersInAnnotations(getCurrentImageData())
+ * // int n = FiberTracing.detectFibersInAnnotations(getCurrentImageData())
  * println "TME-Quant added ${n} fibres"
  * }</pre>
  *
@@ -54,11 +54,11 @@ import qupath.lib.roi.interfaces.ROI;
  * project's images are imaged similarly (the same assumption the batch run makes); each image is
  * normalized on its own region.</p>
  */
-public final class TMEQuant {
+public final class FiberTracing {
 
-    private static final Logger logger = LoggerFactory.getLogger(TMEQuant.class);
+    private static final Logger logger = LoggerFactory.getLogger(FiberTracing.class);
 
-    private TMEQuant() {}
+    private FiberTracing() {}
 
     // --- Public entry points ----------------------------------------------------------------------
 
@@ -165,7 +165,7 @@ public final class TMEQuant {
             throw new RuntimeException("TME-Quant fiber detection failed: " + ex.getMessage(), ex);
         } catch (Exception ex) {
             throw new RuntimeException("TME-Quant fiber detection failed: " + ex.getMessage()
-                    + " — is the FIRE server running? (Extensions ▸ TME Quant ▸ Ping fiber server)",
+                    + " — is the FIRE server running? (Extensions ▸ Fiber Tracing ▸ Ping fiber server)",
                     ex);
         }
         return total;

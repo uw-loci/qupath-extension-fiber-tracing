@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import java.io.File;
 import java.io.IOException;
@@ -18,15 +18,15 @@ import qupath.lib.gui.QuPathGUI;
 /**
  * Brings the Python FIRE socket server up when QuPath needs it.
  *
- * <p>On opening the TME Quant dialog we ping the server; if it isn't reachable we either run the
- * user-configured launcher (e.g. {@code tmequant_server.bat}) and poll until it's ready, or — if
+ * <p>On opening the Fiber Tracing dialog we ping the server; if it isn't reachable we either run the
+ * user-configured launcher (e.g. {@code fiber_tracing_server.bat}) and poll until it's ready, or — if
  * no launcher is configured — prompt the user to locate it (and remember it). All Swing/JavaFX
  * interaction happens on the FX thread; the blocking pings/polls happen on background threads.</p>
  */
 final class ServerLauncher {
 
     private static final Logger logger = LoggerFactory.getLogger(ServerLauncher.class);
-    private static final String TITLE = "TME Quant server";
+    private static final String TITLE = "Fiber Tracing server";
 
     /** First start loads the C++ FIRE backend (~30 s or longer, hardware-dependent); give generous head-room. */
     private static final long POLL_TIMEOUT_MS = 120_000;
@@ -79,7 +79,7 @@ final class ServerLauncher {
             } else {
                 Platform.runLater(() -> decideAndAct(qupath, onReady));
             }
-        }, "tmequant-server-check").start();
+        }, "fiber-tracing-server-check").start();
     }
 
     /** Server is down: launch via the configured launcher, or prompt to locate it. (FX thread.) */
@@ -94,7 +94,7 @@ final class ServerLauncher {
             Alert a = new Alert(Alert.AlertType.WARNING);
             a.setTitle(TITLE);
             a.setHeaderText("The FIRE server isn't running.");
-            a.setContentText("No server launcher is configured. Locate your tmequant_server.bat so "
+            a.setContentText("No server launcher is configured. Locate your fiber_tracing_server.bat so "
                     + "QuPath can start the server (it'll be remembered for next time), open the "
                     + "dialog anyway (preview/analysis won't work until the server is up), or cancel.");
             a.getButtonTypes().setAll(locate, openAnyway, cancel);
@@ -151,8 +151,8 @@ final class ServerLauncher {
             logger.warn("Fiber server did not become reachable within {} ms", POLL_TIMEOUT_MS);
             Platform.runLater(() -> Dialogs.showErrorMessage(TITLE,
                     "The server didn't become ready in time. Check its console window for errors, "
-                    + "then reopen the TME Quant dialog."));
-        }, "tmequant-server-poll").start();
+                    + "then reopen the Fiber Tracing dialog."));
+        }, "fiber-tracing-server-poll").start();
     }
 
     /**
@@ -189,7 +189,7 @@ final class ServerLauncher {
 
     private static File chooseLauncher(QuPathGUI qupath) {
         FileChooser fc = new FileChooser();
-        fc.setTitle("Locate the TME Quant server launcher (tmequant_server.bat)");
+        fc.setTitle("Locate the Fiber Tracing server launcher (fiber_tracing_server.bat)");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(
                 "Server launcher", "*.bat", "*.cmd", "*.sh", "*.ps1"));
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("All files", "*.*"));

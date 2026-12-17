@@ -44,8 +44,8 @@ CLAUDE.md
 *.so
 venv*/
 .venv*/
-.tmequant_setup_ok
-.tmequant_fire_ok
+.fiber_tracing_setup_ok
+.fiber_tracing_fire_ok
 roundtrip_overlay.png
 
 # The FIRE pipeline is obtained separately and must NOT be committed here
@@ -57,3 +57,5 @@ server/tme-quant/
 *.tiff
 *.ndpi
 *.svs
+.tmequant_setup_ok
+.tmequant_fire_ok

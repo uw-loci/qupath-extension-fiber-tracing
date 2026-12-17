@@ -9,7 +9,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="${TMEQUANT_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
+REPO="${FIBER_TRACING_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
 PORT="${1:-5101}"
 IMG="${2:-$REPO/tests/test_images/real1.tif}"
 
@@ -17,6 +17,6 @@ source "$HERE/venv_common.sh"
 ensure_venv
 
 echo "Image: $IMG"
-exec env TMEQUANT_REPO="$REPO" MPLBACKEND=Agg "$VENV_PY" "$HERE/fiber_socket_client_test.py" \
+exec env FIBER_TRACING_REPO="$REPO" MPLBACKEND=Agg "$VENV_PY" "$HERE/fiber_socket_client_test.py" \
   --port "$PORT" --image "$IMG" --x 0 --y 0 --w 400 --h 400 \
   --overlay "$HERE/roundtrip_overlay.png"

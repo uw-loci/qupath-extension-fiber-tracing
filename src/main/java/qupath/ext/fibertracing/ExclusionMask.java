@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;

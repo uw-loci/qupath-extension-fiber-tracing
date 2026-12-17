@@ -1,4 +1,4 @@
-# TME Quant — FIRE parameter reference
+# Fiber Tracing — FIRE parameter reference
 
 Every input the CT-FIRE fiber-extraction engine accepts, which ones the GUI
 exposes, which are reachable only through the **Extra params (JSON)** box, and

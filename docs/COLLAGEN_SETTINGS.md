@@ -1,6 +1,6 @@
 # Collagen-detection settings reference
 
-Every control in the **TME Quant** dialog, what it does, its units and default, and
+Every control in the **Fiber Tracing** dialog, what it does, its units and default, and
 when to change it. The dialog is organised in three stages plus a tuner:
 
 - **①  Thresholding** — what FIRE *sees* (live preview, no analysis).

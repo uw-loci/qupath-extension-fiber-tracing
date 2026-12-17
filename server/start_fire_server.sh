@@ -8,7 +8,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="${TMEQUANT_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
+REPO="${FIBER_TRACING_REPO:-$(cd "$HERE/.." && pwd)/tme-quant}"
 PORT="${1:-5101}"
 
 if [[ "${MSYSTEM:-}" != "UCRT64" ]]; then
@@ -17,7 +17,7 @@ if [[ "${MSYSTEM:-}" != "UCRT64" ]]; then
 fi
 if [[ ! -d "$REPO/src/ctfire_py" ]]; then
   echo "Note: no tme-quant folder at $REPO, so FIRE is not available."
-  echo "      The Flow and Centerline tracers work. (Set TMEQUANT_REPO if it is elsewhere.)"
+  echo "      The Flow and Centerline tracers work. (Set FIBER_TRACING_REPO if it is elsewhere.)"
 fi
 
 source "$HERE/venv_common.sh"
@@ -29,5 +29,5 @@ fi
 echo "Repo : $REPO"
 echo "Venv : $VENV"
 echo "Start: 127.0.0.1:$PORT   (Ctrl+C to stop, or send the SHUTDOWN command)"
-exec env TMEQUANT_REPO="$REPO" MPLBACKEND=Agg \
+exec env FIBER_TRACING_REPO="$REPO" MPLBACKEND=Agg \
   "$VENV_PY" "$HERE/fiber_socket_server.py" --repo "$REPO" --port "$PORT" --log INFO

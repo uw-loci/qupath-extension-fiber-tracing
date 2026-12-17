@@ -1,6 +1,6 @@
-# QuPath &harr; TMEQuant FIRE — socket bridge
+# QuPath &harr; tme-quant FIRE — socket bridge
 
-This connects **QuPath** to the **TMEQuant FIRE-only** fiber pipeline over a TCP
+This connects **QuPath** to the **tme-quant FIRE-only** fiber pipeline over a TCP
 socket, following the same wire-protocol pattern that
 `qupath-extension-qpsc` uses to talk to `microscope_command_server`.
 
@@ -32,7 +32,7 @@ properties; QuPath draws them as line/polyline **annotations** (or **detections*
 | `trace_worker.py` | Worker process for the Centerline and Flow tracers. |
 | `fiber_socket_client_test.py` | Python stand-in for QuPath: sends a test region, prints fibers, can write an overlay PNG. |
 | `JavaWireTest.java` | JDK-only client proving the Java framing is wire-compatible with the server. |
-| `../qupath-extension-tme-quant/` | The QuPath extension (Java). |
+| `../qupath-extension-fiber-tracing/` | The QuPath extension (Java). |
 
 ## Wire protocol
 
@@ -95,7 +95,7 @@ fragile across MSYS2 versions, so setup rebuilds it locally as needed — a one-
 **Use the scripts** (see the Windows setup section above and
 `WINDOWS_SETUP_GUIDE.md`): `./setup_fire_server.sh` then `./start_fire_server.sh`
 from the MSYS2 UCRT64 shell. Setup uses the MSYS2 UCRT64 system Python 3.14 with
-`pacman`-installed packages, wires up `sys.path` via `TMEQUANT_REPO`, and
+`pacman`-installed packages, wires up `sys.path` via `FIBER_TRACING_REPO`, and
 rebuilds the FIRE engine (`fiber_backend.cp314-mingw_x86_64_ucrt_gnu.pyd`) from
 source if the prebuilt one doesn't match the machine.
 
@@ -110,9 +110,9 @@ the base interpreter only ever gets cleanly-managed pacman packages.
 Equivalent manual invocation (using the venv the scripts create):
 ```bash
 # from the MSYS2 UCRT64 shell
-export TMEQUANT_REPO=/f/CTFireTest/tme-quant           # your repo root
+export FIBER_TRACING_REPO=/f/CTFireTest/tme-quant           # your repo root
 /f/CTFireTest/venv_fire/bin/python \
-  /f/CTFireTest/fiber_socket_bridge/fiber_socket_server.py --repo "$TMEQUANT_REPO" --port 5101
+  /f/CTFireTest/fiber_socket_bridge/fiber_socket_server.py --repo "$FIBER_TRACING_REPO" --port 5101
 ```
 The server adds the repo's `src/` paths itself (no install / `.pth` needed).
 
@@ -122,13 +122,13 @@ The repo also ships a Linux backend `fiber_backend.cpython-310-x86_64-linux-gnu.
 (Python **3.10**). A 3.10 venv loads it and runs the **real** pipeline on Linux:
 
 ```bash
-cd .../TMEQuant_fire_only/tme-quant
+cd .../tme-quant
 uv venv --python 3.10 .venv-fire-linux
 uv pip install --python .venv-fire-linux/bin/python \
     numpy scipy scikit-image scikit-learn networkx opencv-python-headless \
     pandas shapely tifffile openpyxl pillow imageio matplotlib
 
-TMEQUANT_REPO=$PWD MPLBACKEND=Agg \
+FIBER_TRACING_REPO=$PWD MPLBACKEND=Agg \
   .venv-fire-linux/bin/python /path/to/fiber_socket_bridge/fiber_socket_server.py --port 5101
 ```
 
@@ -159,22 +159,22 @@ returned, geometry within region bounds, overlay traces the collagen fibers.
 
 ## Using the QuPath extension
 
-1. Build it: `cd ../qupath-extension-tme-quant && ./gradlew shadowJar`
-   (produces `build/libs/qupath-extension-tme-quant-0.1.0-all.jar`).
+1. Build it: `cd ../qupath-extension-fiber-tracing && ./gradlew shadowJar`
+   (produces `build/libs/qupath-extension-fiber-tracing-0.1.0-all.jar`).
 2. Drag the jar onto QuPath (or drop it in the extensions dir).
 3. Start the Python server (above).
-4. In QuPath: open an image, draw + select a region, then **Extensions ▸ TME Quant ▸ Analyze fibers in selected region…**. This opens an **interactive
+4. In QuPath: open an image, draw + select a region, then **Extensions ▸ Fiber Tracing ▸ Trace Fibers…**. This opens an **interactive
    dialog**: choose the collagen **channel** (multi-channel images), tune
    **downsample / intensity threshold / min length / seed spacing / fiber mode**,
    click **Preview** to see fibers drawn over the region, then **Add to image**.
-   - **Analyze fibers + TACS (boundary = selection)…** — same dialog with TACS
+   - **Trace Fibers + TACS (boundary = selection)…** — same dialog with TACS
      on; fibers are coloured by TACS relative to the selected boundary
      (red = TACS-3 / perpendicular, green = TACS-2 / parallel, blue = TACS-1),
      with angle-to-boundary and distance stored as measurements.
    - **Ping fiber server** checks connectivity.
-   - Persistent preferences: `tmequant.host`, `tmequant.port`,
-     `tmequant.collagenChannel`, `tmequant.createDetections`,
-     `tmequant.fiberMode`.
+   - Persistent preferences: `fibertracing.host`, `fibertracing.port`,
+     `fibertracing.collagenChannel`, `fibertracing.createDetections`,
+     `fibertracing.fiberMode`.
 
    The dialog reads **one chosen channel** via raw raster samples, so it handles
    multi-channel / fluorescence / non-RGB images (which previously crashed PNG

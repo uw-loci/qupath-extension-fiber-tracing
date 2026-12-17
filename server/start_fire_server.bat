@@ -1,6 +1,6 @@
 @echo off
 rem ===========================================================================
-rem  start_fire_server.bat -- one double-click launcher for the TME Quant
+rem  start_fire_server.bat -- one double-click launcher for the Fiber Tracing
 rem  FIRE socket server. Opens the MSYS2 UCRT64 environment (where the compiled
 rem  fiber_backend loads) and runs start_fire_server.sh.
 rem
@@ -45,7 +45,7 @@ if not exist "%HERE%start_fire_server.sh" (
     exit /b 1
 )
 
-echo Launching TME Quant FIRE server in MSYS2 UCRT64 (port %PORT%)...
+echo Launching Fiber Tracing FIRE server in MSYS2 UCRT64 (port %PORT%)...
 echo MSYS2 : %MSYS2_ROOT%
 echo Folder: %HERE%
 echo.

@@ -1,4 +1,4 @@
-# TME Quant — Python FIRE Socket Server (Design Doc 02)
+# Fiber Tracing — Python FIRE Socket Server (Design Doc 02)
 
 > The server that owns all the fiber math. The QuPath extension is a thin client; everything about
 > *how fibers are computed* lives here. Files:
@@ -123,7 +123,7 @@ Note: the `"Fiber segments: N"` line the user sees is printed by the **CT-FIRE p
 
 ## 6. Worker isolation (`fire_worker.py`)
 
-- Opt-in via `TMEQUANT_FIRE_WORKER=1` (default **off** → in-process; a segfault then ends the
+- Opt-in via `FIBER_TRACING_FIRE_WORKER=1` (default **off** → in-process; a segfault then ends the
   server, mitigated by the threshold/seed/downsample levers).
 - When on: `ProcessPoolExecutor(max_workers=1, spawn, initializer=worker_init)`. `worker_init`
   repeats the pre-load-fiber_backend-first ordering (a spawned interpreter re-imports fresh).

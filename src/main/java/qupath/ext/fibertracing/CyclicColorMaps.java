@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

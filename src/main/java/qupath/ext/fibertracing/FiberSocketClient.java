@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -17,7 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Socket client for the TMEQuant FIRE fiber server (fiber_socket_server.py).
+ * Socket client for the tme-quant FIRE fiber server (fiber_socket_server.py).
  *
  * <p>Wire protocol (mirrors the qpsc / microscope_command_server convention):
  * an 8-byte ASCII command, then big-endian 4-byte length-prefixed payloads.</p>

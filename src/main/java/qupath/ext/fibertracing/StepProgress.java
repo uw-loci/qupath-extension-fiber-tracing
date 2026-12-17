@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;

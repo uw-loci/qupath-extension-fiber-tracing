@@ -8,7 +8,7 @@ pluginManagement {
     }
 }
 
-rootProject.name = "qupath-extension-tme-quant"
+rootProject.name = "qupath-extension-fiber-tracing"
 
 // Specify which version of QuPath the extension is targeting
 qupath {

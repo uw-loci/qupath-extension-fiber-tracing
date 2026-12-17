@@ -8,11 +8,11 @@ plugins {
 
 // Configure the extension
 qupathExtension {
-    name = "qupath-extension-tme-quant"
+    name = "qupath-extension-fiber-tracing"
     group = "io.github.uw-loci"
-    version = "0.2.9"
-    description = "TME Quant: sends QuPath image regions to the TMEQuant FIRE fiber pipeline over a socket and draws the returned fibers as annotations/detections (tiling, seam-stitching, TACS)."
-    automaticModule = "io.github.uw.loci.extension.tmequant"
+    version = "0.3.0"
+    description = "Fiber Tracing: traces collagen fibers in QuPath image regions with a choice of tracers (FIRE via tme-quant, Flow, Centerline) run by a local Python server, and adds them as objects (tiling, seam-stitching, TACS)."
+    automaticModule = "io.github.uw.loci.extension.fibertracing"
 }
 
 allprojects {

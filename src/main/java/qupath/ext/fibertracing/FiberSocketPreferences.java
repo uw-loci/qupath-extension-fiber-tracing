@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.DoubleProperty;
@@ -18,25 +18,25 @@ public final class FiberSocketPreferences {
     private FiberSocketPreferences() {}
 
     private static final StringProperty HOST =
-            PathPrefs.createPersistentPreference("tmequant.host", "127.0.0.1");
+            PathPrefs.createPersistentPreference("fibertracing.host", "127.0.0.1");
 
     private static final IntegerProperty PORT =
-            PathPrefs.createPersistentPreference("tmequant.port", 5101);
+            PathPrefs.createPersistentPreference("fibertracing.port", 5101);
 
-    /** Path to the server launcher (e.g. tmequant_server.bat) QuPath runs to start the server. */
+    /** Path to the server launcher (e.g. fiber_tracing_server.bat) QuPath runs to start the server. */
     private static final StringProperty SERVER_LAUNCHER =
-            PathPrefs.createPersistentPreference("tmequant.serverLauncher", "");
+            PathPrefs.createPersistentPreference("fibertracing.serverLauncher", "");
 
     /** When true, auto-launch the server (via {@link #SERVER_LAUNCHER}) if it isn't reachable. */
     private static final BooleanProperty AUTO_LAUNCH =
-            PathPrefs.createPersistentPreference("tmequant.autoLaunchServer", true);
+            PathPrefs.createPersistentPreference("fibertracing.autoLaunchServer", true);
 
     /** When true, create lightweight detection objects instead of annotations.
      *  Defaults to true: a run can produce tens of thousands of fibers, and that many
      *  ANNOTATIONS bogs down (or crashes) the QuPath hierarchy/viewer, whereas detections
      *  are lightweight. */
     private static final BooleanProperty CREATE_DETECTIONS =
-            PathPrefs.createPersistentPreference("tmequant.createDetections", true);
+            PathPrefs.createPersistentPreference("fibertracing.createDetections", true);
 
     // ---- settings added in 0.2.0. Global (not per-image): a tracer choice or an exclusion source
     // is a way of working, not a property of one slide, so it should survive restarts and follow
@@ -44,43 +44,43 @@ public final class FiberSocketPreferences {
 
     /** Which tracer the dialog last used (the combo's own label). */
     private static final StringProperty TRACER =
-            PathPrefs.createPersistentPreference("tmequant.tracer", "");
+            PathPrefs.createPersistentPreference("fibertracing.tracer", "");
 
     /** Flow tracer: minimum lateral spacing between parallel fibres, in the active unit. */
     private static final UnitScopedDouble FLOW_PARALLEL =
-            UnitScopedDouble.migrated("tmequant.flowParallel", "tmequant.flowParallelUm", 3.0);
+            UnitScopedDouble.migrated("fibertracing.flowParallel", "fibertracing.flowParallelUm", 3.0);
 
     /** Optional independent anti-flow self-check (adds a per-fibre score). */
     private static final BooleanProperty ANTI_FLOW =
-            PathPrefs.createPersistentPreference("tmequant.antiFlow", false);
+            PathPrefs.createPersistentPreference("fibertracing.antiFlow", false);
 
     /** Connected-web guard cap, in skeleton px. */
     private static final DoubleProperty WEB_CAP =
-            PathPrefs.createPersistentPreference("tmequant.webCap", 200000.0);
+            PathPrefs.createPersistentPreference("fibertracing.webCap", 200000.0);
 
     /** Tiles traced at once (client threads + server worker processes). 1 = one at a time. */
     private static final DoubleProperty PARALLEL_TILES =
-            PathPrefs.createPersistentPreference("tmequant.parallelTiles", 1.0);
+            PathPrefs.createPersistentPreference("fibertracing.parallelTiles", 1.0);
 
     /** Stage 0 exclusion regions: on/off, where they come from, and how they are applied. */
     private static final BooleanProperty EXCL_ENABLED =
-            PathPrefs.createPersistentPreference("tmequant.exclEnabled", false);
+            PathPrefs.createPersistentPreference("fibertracing.exclEnabled", false);
     private static final BooleanProperty EXCL_FROM_FILE =
-            PathPrefs.createPersistentPreference("tmequant.exclFromFile", false);
+            PathPrefs.createPersistentPreference("fibertracing.exclFromFile", false);
     private static final StringProperty EXCL_FILE =
-            PathPrefs.createPersistentPreference("tmequant.exclFile", "");
+            PathPrefs.createPersistentPreference("fibertracing.exclFile", "");
     private static final StringProperty EXCL_OBJECTS =
-            PathPrefs.createPersistentPreference("tmequant.exclObjects", "");
+            PathPrefs.createPersistentPreference("fibertracing.exclObjects", "");
     private static final StringProperty EXCL_ROI =
-            PathPrefs.createPersistentPreference("tmequant.exclRoi", "");
+            PathPrefs.createPersistentPreference("fibertracing.exclRoi", "");
     private static final UnitScopedDouble EXCL_DILATE =
-            UnitScopedDouble.migrated("tmequant.exclDilate", "tmequant.exclDilateUm", 1.0);
+            UnitScopedDouble.migrated("fibertracing.exclDilate", "fibertracing.exclDilateUm", 1.0);
     private static final DoubleProperty EXCL_MAX_FRAC =
-            PathPrefs.createPersistentPreference("tmequant.exclMaxFrac", 50.0);
+            PathPrefs.createPersistentPreference("fibertracing.exclMaxFrac", 50.0);
     private static final BooleanProperty EXCL_TRIM =
-            PathPrefs.createPersistentPreference("tmequant.exclTrim", true);
+            PathPrefs.createPersistentPreference("fibertracing.exclTrim", true);
     private static final BooleanProperty EXCL_ERASE =
-            PathPrefs.createPersistentPreference("tmequant.exclErase", false);
+            PathPrefs.createPersistentPreference("fibertracing.exclErase", false);
 
     public static StringProperty tracerProperty() {
         return TRACER;
@@ -140,123 +140,123 @@ public final class FiberSocketPreferences {
 
     /** When true, remove prior Fiber/TACS objects in the region before adding new ones. */
     private static final BooleanProperty CLEAR_EXISTING =
-            PathPrefs.createPersistentPreference("tmequant.clearExisting", true);
+            PathPrefs.createPersistentPreference("fibertracing.clearExisting", true);
 
     /** When true (and a project is open), save a per-run log — the client's progress and
      *  the FIRE server's full transcript — under {@code <project>/logs/fiber-analysis/}. */
     private static final BooleanProperty LOG_TO_PROJECT =
-            PathPrefs.createPersistentPreference("tmequant.logToProject", true);
+            PathPrefs.createPersistentPreference("fibertracing.logToProject", true);
 
     /**
      * When true, restrict analysis to the selected object: zero the pixels outside it before
      * sending each tile to FIRE, and clip the returned fibers to its boundary.
      */
     private static final BooleanProperty MASK_TO_OBJECT =
-            PathPrefs.createPersistentPreference("tmequant.maskToObject", false);
+            PathPrefs.createPersistentPreference("fibertracing.maskToObject", false);
 
     /** Fiber mode forwarded to the pipeline: 1 = segments, 2/3 = merged fibers. */
     private static final IntegerProperty FIBER_MODE =
-            PathPrefs.createPersistentPreference("tmequant.fiberMode", 2);
+            PathPrefs.createPersistentPreference("fibertracing.fiberMode", 2);
 
     /** Index of the channel holding the collagen/fiber signal (0-based). */
     private static final IntegerProperty COLLAGEN_CHANNEL =
-            PathPrefs.createPersistentPreference("tmequant.collagenChannel", 0);
+            PathPrefs.createPersistentPreference("fibertracing.collagenChannel", 0);
 
     // Remembered dialog field values (image-independent settings).
     private static final DoubleProperty DOWNSAMPLE =
-            PathPrefs.createPersistentPreference("tmequant.downsample", 4.0);
+            PathPrefs.createPersistentPreference("fibertracing.downsample", 4.0);
     /** Last-tuned background threshold (native units); persisted so the headless script API has a
      *  sensible default. Image-specific, but stored for {@link FiberParams#fromPreferences()}. */
     private static final DoubleProperty THRESHOLD =
-            PathPrefs.createPersistentPreference("tmequant.threshold", 0.0);
+            PathPrefs.createPersistentPreference("fibertracing.threshold", 0.0);
     // Distances the user types in the dialog's own unit: microns on a calibrated image,
     // full-resolution pixels on an uncalibrated one. Each is stored once PER UNIT, so a value tuned
     // on an uncalibrated image never comes back as microns on a calibrated one (or the reverse).
     // The micron keys keep the names older versions used; where an old name had no unit, the new
     // micron key starts from the old key's value.
     private static final UnitScopedDouble MIN_LENGTH =
-            UnitScopedDouble.migrated("tmequant.minLength", "tmequant.minLengthUm", 15.0);
+            UnitScopedDouble.migrated("fibertracing.minLength", "fibertracing.minLengthUm", 15.0);
     private static final UnitScopedDouble SEED_SPACING =
-            new UnitScopedDouble("tmequant.seedSpacingUm", 16.0);
+            new UnitScopedDouble("fibertracing.seedSpacingUm", 16.0);
     private static final DoubleProperty SMOOTHING =
-            PathPrefs.createPersistentPreference("tmequant.smoothing", 0.0);
+            PathPrefs.createPersistentPreference("fibertracing.smoothing", 0.0);
     /** Largest tile side (analysed px) the region is split into; caps tile size so huge regions
      *  make more tiles instead of a few giant ones. */
     private static final DoubleProperty MAX_TILE_DIM =
-            PathPrefs.createPersistentPreference("tmequant.maxTileDim", 2048.0);
+            PathPrefs.createPersistentPreference("fibertracing.maxTileDim", 2048.0);
     private static final DoubleProperty DIST_SMOOTHING =
-            PathPrefs.createPersistentPreference("tmequant.distSmoothing", 0.3);
+            PathPrefs.createPersistentPreference("fibertracing.distSmoothing", 0.3);
     private static final DoubleProperty SEED_SENSITIVITY =
-            PathPrefs.createPersistentPreference("tmequant.seedSensitivity", 0.2);
+            PathPrefs.createPersistentPreference("fibertracing.seedSensitivity", 0.2);
     // Key bumped to v2 so the lowered, fit-tuned default takes effect even where an older value was
     // persisted (a parameter search on real FNA collagen favoured ~60 deg: straighter traces, less
     // wander into adjacent structures, minimal recall cost vs 70-89 deg). Raise for curvier samples.
     private static final DoubleProperty BEND_ANGLE =
-            PathPrefs.createPersistentPreference("tmequant.bendAngle2", 60.0);
+            PathPrefs.createPersistentPreference("fibertracing.bendAngle2", 60.0);
     private static final UnitScopedDouble LINK_DISTANCE =
-            new UnitScopedDouble("tmequant.linkDistanceUm", 30.0);
+            new UnitScopedDouble("fibertracing.linkDistanceUm", 30.0);
     private static final DoubleProperty LINK_ANGLE =
-            PathPrefs.createPersistentPreference("tmequant.linkAngle", 30.0);
+            PathPrefs.createPersistentPreference("fibertracing.linkAngle", 30.0);
     private static final UnitScopedDouble MAX_WIDTH =
-            new UnitScopedDouble("tmequant.maxWidthUm", 40.0);
+            new UnitScopedDouble("fibertracing.maxWidthUm", 40.0);
     private static final UnitScopedDouble XLINK_BOX =
-            new UnitScopedDouble("tmequant.xlinkBoxUm", 6.0);
+            new UnitScopedDouble("fibertracing.xlinkBoxUm", 6.0);
     private static final DoubleProperty ANGLE_EXTEND =
-            PathPrefs.createPersistentPreference("tmequant.angleExtend", 10.0);
+            PathPrefs.createPersistentPreference("fibertracing.angleExtend", 10.0);
     private static final DoubleProperty DXLINK =
-            PathPrefs.createPersistentPreference("tmequant.dxlink", 1.0);
+            PathPrefs.createPersistentPreference("fibertracing.dxlink", 1.0);
     // Key bumped to v2 so the lowered default takes effect over an older persisted value. The search
     // showed higher decay adds wander (traces swing off the fibre into neighbours) at ZERO recall
     // gain, so 0.3 holds the heading steadier on straight collagen. Raise toward 0.6+ for wavy fibres.
     private static final DoubleProperty DIR_DECAY =
-            PathPrefs.createPersistentPreference("tmequant.dirDecay2", 0.3);
+            PathPrefs.createPersistentPreference("fibertracing.dirDecay2", 0.3);
     // Four FIRE internals kept in FIRE's own units and at FIRE's own defaults (ct_fire.py). Until
     // 0.2.4 they were typed in microns and converted, which made no sense for the direction window
     // (a COUNT of vertices) and inflated the rest on fine-pixel images: at 0.1725 um/px the old
     // 30 um FIRE min length became 174 px, longer than the fibres. New keys, so an old micron value
     // is never read back in the new unit.
     private static final DoubleProperty FIBER_DIR_VERTICES =
-            PathPrefs.createPersistentPreference("tmequant.fiberDirVertices", 4.0);
+            PathPrefs.createPersistentPreference("fibertracing.fiberDirVertices", 4.0);
     private static final DoubleProperty FIRE_FLEN_ANALYSED_PX =
-            PathPrefs.createPersistentPreference("tmequant.fireFlenAnalysedPx", 15.0);
+            PathPrefs.createPersistentPreference("fibertracing.fireFlenAnalysedPx", 15.0);
     private static final DoubleProperty MAX_SPACE_ANALYSED_PX =
-            PathPrefs.createPersistentPreference("tmequant.maxSpaceAnalysedPx", 5.0);
+            PathPrefs.createPersistentPreference("fibertracing.maxSpaceAnalysedPx", 5.0);
     private static final DoubleProperty ANG_INTERVAL =
-            PathPrefs.createPersistentPreference("tmequant.angInterval", 5.0);
+            PathPrefs.createPersistentPreference("fibertracing.angInterval", 5.0);
     private static final DoubleProperty LAMBDA =
-            PathPrefs.createPersistentPreference("tmequant.lambda", 0.01);
+            PathPrefs.createPersistentPreference("fibertracing.lambda", 0.01);
     private static final DoubleProperty DANG_LEN_ANALYSED_PX =
-            PathPrefs.createPersistentPreference("tmequant.dangLenAnalysedPx", 15.0);
+            PathPrefs.createPersistentPreference("fibertracing.dangLenAnalysedPx", 15.0);
     private static final DoubleProperty COUNT_TOL =
-            PathPrefs.createPersistentPreference("tmequant.countTol", 15.0);
+            PathPrefs.createPersistentPreference("fibertracing.countTol", 15.0);
     private static final IntegerProperty MAX_ROUNDS =
-            PathPrefs.createPersistentPreference("tmequant.maxRounds", 3);
+            PathPrefs.createPersistentPreference("fibertracing.maxRounds", 3);
     private static final IntegerProperty PIECE_WEIGHT =
-            PathPrefs.createPersistentPreference("tmequant.pieceWeight", 0);
+            PathPrefs.createPersistentPreference("fibertracing.pieceWeight", 0);
     private static final UnitScopedDouble TACS_ZONE =
-            UnitScopedDouble.migrated("tmequant.tacsZone", "tmequant.tacsZoneUm", 100.0);
+            UnitScopedDouble.migrated("fibertracing.tacsZone", "fibertracing.tacsZoneUm", 100.0);
     private static final IntegerProperty PREVIEW_SCOPE =
-            PathPrefs.createPersistentPreference("tmequant.previewScope", 0);
+            PathPrefs.createPersistentPreference("fibertracing.previewScope", 0);
     private static final StringProperty EXTRA_PARAMS =
-            PathPrefs.createPersistentPreference("tmequant.extraParams", "");
+            PathPrefs.createPersistentPreference("fibertracing.extraParams", "");
 
     // "Last image" memory: downsample / smoothing / the two thresholds / the two-pass + ridge
     // checkboxes are restored ONLY when the image being opened matches this stored id (else fresh).
     // A single slot, no history.
     private static final StringProperty LAST_IMAGE_ID =
-            PathPrefs.createPersistentPreference("tmequant.lastImageId", "");
+            PathPrefs.createPersistentPreference("fibertracing.lastImageId", "");
     private static final DoubleProperty LAST_DOWNSAMPLE =
-            PathPrefs.createPersistentPreference("tmequant.lastDownsample", 0.0);
+            PathPrefs.createPersistentPreference("fibertracing.lastDownsample", 0.0);
     private static final DoubleProperty LAST_SMOOTHING =
-            PathPrefs.createPersistentPreference("tmequant.lastSmoothing", 0.0);
+            PathPrefs.createPersistentPreference("fibertracing.lastSmoothing", 0.0);
     private static final DoubleProperty LAST_THRESHOLD =
-            PathPrefs.createPersistentPreference("tmequant.lastThreshold", 0.0);
+            PathPrefs.createPersistentPreference("fibertracing.lastThreshold", 0.0);
     private static final DoubleProperty LAST_SECOND_THRESHOLD =
-            PathPrefs.createPersistentPreference("tmequant.lastSecondThreshold", 0.0);
+            PathPrefs.createPersistentPreference("fibertracing.lastSecondThreshold", 0.0);
     private static final BooleanProperty LAST_TWO_PASS =
-            PathPrefs.createPersistentPreference("tmequant.lastTwoPass", false);
+            PathPrefs.createPersistentPreference("fibertracing.lastTwoPass", false);
     private static final BooleanProperty LAST_RIDGE =
-            PathPrefs.createPersistentPreference("tmequant.lastRidge", false);
+            PathPrefs.createPersistentPreference("fibertracing.lastRidge", false);
 
     /** Persist the last-used per-image settings, keyed to {@code imageId} (a single slot; no history). */
     public static void saveLastImageSettings(String imageId, double downsample, double smoothing,

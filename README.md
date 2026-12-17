@@ -1,23 +1,38 @@
-# qupath-extension-TME-Quant
+# qupath-extension-fiber-tracing
 
-A [QuPath](https://qupath.github.io) extension for **collagen fiber analysis**. It sends a
-selected image region to the **TMEQuant FIRE** fiber-extraction pipeline over a local socket,
-previews the detected fibers interactively, and adds them back to the image as annotations or
-detections — optionally classified by **TACS** (Tumour-Associated Collagen Signatures) relative
-to a tumour boundary.
+A [QuPath](https://qupath.github.io) extension for **tracing collagen fibers**. Draw or select a
+region, pick a tracer, preview the traced fibers over the image, and add them to the image as
+QuPath objects, each carrying its own measurements (length, width, angle, straightness,
+curvature, crimp). Fibers can also be classified by **TACS** (tumor-associated collagen
+signatures) against a tumor boundary.
 
-The fiber math runs in a small **Python server** (the *FIRE backend*, built on CT-FIRE). This
-extension is the QuPath-side client + UI; it does **not** bundle the backend (see
-[Architecture](#architecture) and [Acknowledgements](#acknowledgements-and-citations)).
+It is developed at [LOCI](https://loci.wisc.edu) (UW-Madison).
 
-- 📖 **Settings reference:** [docs/COLLAGEN_SETTINGS.md](docs/COLLAGEN_SETTINGS.md) — every
+## Tracers
+
+The extension offers several ways to trace fibers, chosen in the dialog's **Tracer** list. All
+of them work from the same threshold mask, which you set by eye in the dialog.
+
+| Tracer | How it traces | Needs |
+|---|---|---|
+| **FIRE (seed & extend)** | The FIRE algorithm (Stein et al. 2008) as used in CT-FIRE (Bredfeldt et al. 2014): seeds fibers at local maxima of the mask's distance map, extends them along ridges, and links the pieces. Runs through [tme-quant](https://github.com/uw-loci/tme-quant), LOCI's Python translation of CurveAlign and CT-FIRE. | the tme-quant package (optional install, below) |
+| **Flow (orientation field)** | Estimates the local fiber direction at every pixel and follows it, keeping the longest traces spaced a set distance apart. Suited to dense, wavy collagen. | nothing extra |
+| **Centerline (medial axis)** | Follows the center line of each thresholded collagen region. No seeding or linking, so it is quick and has few settings. | nothing extra |
+
+Flow and Centerline run on a plain Python install. FIRE also needs tme-quant, which is installed
+separately (see [Install](#install)); with it come **Suggest parameters** (automatic tuning
+against fibers you trace by hand) and **TACS** classification. Without tme-quant, the dialog
+simply does not offer those three.
+
+The tracing runs in a small Python server on your own computer, which QuPath starts for you.
+
+- **Settings reference:** [docs/COLLAGEN_SETTINGS.md](docs/COLLAGEN_SETTINGS.md): every
   control, what it does, units, defaults, and tuning recipes.
-- 🛠️ **Developer parameter detail:** [docs/PARAMETERS.md](docs/PARAMETERS.md).
+- **Developer parameter detail:** [docs/PARAMETERS.md](docs/PARAMETERS.md).
 
-> **New here?** Start with **You can't test it today** just below. The fuller, step-by-step instructions
-> are in the collapsible sections under it (click a heading's ▸ to expand), and the complete
-> walkthrough — including the manual fallback for every step — is in
-> [server/WINDOWS_SETUP_GUIDE.md](server/WINDOWS_SETUP_GUIDE.md).
+> **New here?** Start with **Quick start** below. The fuller instructions are in the collapsible
+> sections under it (click a heading's arrow to expand), and the complete walkthrough, including
+> a manual fallback for every step, is in [server/WINDOWS_SETUP_GUIDE.md](server/WINDOWS_SETUP_GUIDE.md).
 
 ---
 
@@ -25,7 +40,7 @@ extension is the QuPath-side client + UI; it does **not** bundle the backend (se
 
 The example below is collagen imaged by polarized-light birefringence, analyzed across a whole
 slide. Each fiber becomes a QuPath object carrying its own measurements, so everything
-downstream — filtering, classification, export, measurement maps — behaves like any other
+downstream (filtering, classification, export, measurement maps) behaves like any other
 QuPath detection.
 
 ![Fibers detected across a whole slide](docs/images/whole-slide-overview.jpg)
@@ -36,43 +51,43 @@ automatically, and fibers crossing a tile seam are stitched back together.*
 | Detection on one tile | The same fibers, color-coded |
 |---|---|
 | ![Threshold mask and traced fibers on one tile](docs/images/tile-threshold-and-fibers.jpg) | ![Fibers colored by angle in QuPath's measurement maps](docs/images/measurement-map-angle.jpg) |
-| **Cyan** is the threshold mask — the collagen FIRE is allowed to trace. **Orange** is the traced fiber centerline. Nothing outside the cyan can become a fiber, so the mask is the first thing to check when something you expected is missing. | The same region with QuPath's **Measurement maps** coloring each fiber by **angle**. Every per-fiber measurement is available this way — length, width, straightness, curvature, and the crimp/kink metrics. |
+| **Cyan** is the threshold mask: the collagen a tracer is allowed to follow. **Orange** is the traced fiber centerline. Nothing outside the cyan can become a fiber, so the mask is the first thing to check when something you expected is missing. | The same region with QuPath's **Measurement maps** coloring each fiber by **angle**. Every per-fiber measurement is available this way: length, width, straightness, curvature, and the crimp/kink metrics. |
 
-> 🔍 **Click either image to see the fibers.** They are fine lines and do not survive being
-> shrunk to fit this page — the orange traces in particular all but vanish against the cyan mask.
+> **Click either image to see the fibers.** They are fine lines and do not survive being
+> shrunk to fit this page; the orange traces in particular all but vanish against the cyan mask.
 
 ---
 
-## You can't test it today (Windows)
-
-Not without step 2. The FIRE pipeline can't be redistributed from this repo, so you have to
-request it from the maintainer before any of this will run. **Ask for it first**, then work
-through the rest while you wait — the other pieces are a download and a double-click.
+## Quick start (Windows)
 
 1. **From the [latest release](https://github.com/uw-loci/qupath-extension-fiber-tracing/releases/latest)**, download:
-   - `qupath-extension-tme-quant-<version>-all.jar` (the extension), and
-   - `tmequant-server-<version>.zip` (the server scripts).
-2. **Get the FIRE pipeline** `TMEQuant_fire_only.zip` from the maintainer (it can't be
-   redistributed here — see [Acknowledgements](#acknowledgements-and-citations)).
-3. **Lay out a folder** (anywhere), e.g. `C:\CTFireTest`:
-   - extract the server zip to `C:\CTFireTest\fiber_socket_bridge\`
-   - extract the pipeline to `C:\CTFireTest\tme-quant\` (note the hyphen — it must sit *next to*
-     `fiber_socket_bridge`).
-4. **Double-click** `fiber_socket_bridge\tmequant_server.bat`. If MSYS2 isn't installed it
-   **asks first** — `[I]`nstall to the default `C:\msys64`, `[M]` install it yourself to any
+   - `qupath-extension-fiber-tracing-<version>-all.jar` (the extension), and
+   - `fiber-tracing-server-<version>.zip` (the server scripts).
+2. **Lay out a folder** (anywhere), e.g. `C:\CTFireTest`, and extract the server zip to
+   `C:\CTFireTest\fiber_socket_bridge\`.
+3. **Optional, for FIRE:** put tme-quant next to it as `C:\CTFireTest\tme-quant\` (note the
+   hyphen). See [Getting tme-quant](#getting-tme-quant-optional-for-fire). You can add it later.
+4. **Double-click** `fiber_socket_bridge\fiber_tracing_server.bat`. If MSYS2 isn't installed it
+   **asks first**: `[I]`nstall to the default `C:\msys64`, `[M]` install it yourself to any
    drive (choose this if you can't write to `C:`), or `[Q]`uit. To use another drive with `[I]`,
    set `MSYS2_ROOT` first (e.g. `set "MSYS2_ROOT=D:\msys64"`) and re-run.
-   > ⏱️ **The first run takes a while — this is normal.** It installs MSYS2 and downloads
-   > **several hundred MB** of packages, then builds the FIRE engine: **expect ~5–15 minutes**
-   > (longer on a slow network). It is **not** frozen — leave the window open until you see
-   > `…listening on 127.0.0.1:5101 (backend=real)`. **Later runs start in seconds.**
-5. **Drag the jar onto QuPath**, restart, then **Extensions ▸ TME Quant ▸ Analyze fibers…**.
-   When prompted, point it at `tmequant_server.bat` once — after that QuPath starts the server
-   for you.
+   > **The first run takes a while, and this is normal.** It installs MSYS2 and downloads
+   > **several hundred MB** of packages (and builds the FIRE engine if tme-quant is there):
+   > **expect about 5-15 minutes**, longer on a slow network. It is **not** frozen; leave the
+   > window open until you see `...listening on 127.0.0.1:5101 (backend=real)`. **Later runs
+   > start in seconds.**
+5. **Drag the jar onto QuPath**, restart, then **Extensions > Fiber Tracing > Trace Fibers...**.
+   When prompted, point it at `fiber_tracing_server.bat` once; after that QuPath starts the
+   server for you.
 
-That's it — open an image, draw a region, and preview. **Need more detail on any step?** Expand
+That's it: open an image, draw a region, and preview. **Need more detail on any step?** Expand
 the **Install** and **Use** sections below, or see the full
 [Windows setup guide](server/WINDOWS_SETUP_GUIDE.md).
+
+> **Updating from TME Quant?** This extension used to be called TME Quant. Delete the old
+> `qupath-extension-tme-quant-*.jar` from your QuPath extensions folder before adding the new
+> one, or QuPath loads both. Your saved dialog settings are carried over automatically, and an
+> existing server setup is reused without running the first-time setup again.
 
 ---
 
@@ -82,14 +97,11 @@ the **Install** and **Use** sections below, or see the full
 <summary><b>Expand</b></summary>
 
 1. **QuPath 0.7.x** (the extension targets 0.7.0).
-2. **The extension jar** (this repo's release) — installed in QuPath.
-3. **The FIRE server** — a Python environment that runs the fiber pipeline. On Windows this uses
-   **MSYS2 UCRT64**; the included `server/tmequant_server.bat` automates the whole setup.
-4. **Optional: the TMEQuant FIRE pipeline** (`tme-quant`), needed only for the **FIRE** tracer,
-   **Suggest parameters** and **TACS** classification. It is obtained separately (it is **not**
-   redistributed here; see [Acknowledgements](#acknowledgements-and-citations)). Without it the
-   server runs the **Flow** and **Centerline** tracers. Place it next to the server scripts as
-   described below.
+2. **The extension jar** (this repo's release), installed in QuPath.
+3. **The fiber server**: a Python environment that runs the tracers. On Windows this uses
+   **MSYS2 UCRT64**; the included `server/fiber_tracing_server.bat` automates the whole setup.
+4. **Optional: tme-quant**, needed only for the **FIRE** tracer, **Suggest parameters** and
+   **TACS** classification. Without it the server runs the **Flow** and **Centerline** tracers.
 
 </details>
 
@@ -98,54 +110,64 @@ the **Install** and **Use** sections below, or see the full
 ## Install
 
 <details>
-<summary><b>Expand — full install steps</b></summary>
+<summary><b>Expand: full install steps</b></summary>
 
-### 0. Get the three pieces first
+### 0. Get the pieces first
 
 | # | What | Where to get it |
 |---|---|---|
-| A | **Extension jar** (`qupath-extension-tme-quant-<version>-all.jar`) | [Releases](https://github.com/uw-loci/qupath-extension-fiber-tracing/releases/latest) |
-| B | **Server scripts** (`tmequant-server-<version>.zip`) | [Releases](https://github.com/uw-loci/qupath-extension-fiber-tracing/releases/latest) (or the [`server/`](server/) folder of this repo) |
-| C | **Optional: FIRE pipeline** (`tme-quant` / `TMEQuant_fire_only.zip`) | **Obtain from the maintainer** — it is *not* redistributed in this repo (the `tme-quant` package and the compiled CT-FIRE backend carry their own terms; see [Acknowledgements](#acknowledgements-and-citations)). Request it via this repo's [Issues](https://github.com/uw-loci/qupath-extension-fiber-tracing/issues) or your TMEQuant/LOCI contact. |
+| A | **Extension jar** (`qupath-extension-fiber-tracing-<version>-all.jar`) | [Releases](https://github.com/uw-loci/qupath-extension-fiber-tracing/releases/latest) |
+| B | **Server scripts** (`fiber-tracing-server-<version>.zip`) | [Releases](https://github.com/uw-loci/qupath-extension-fiber-tracing/releases/latest) (or the [`server/`](server/) folder of this repo) |
+| C | **Optional: tme-quant** (for FIRE) | [uw-loci/tme-quant](https://github.com/uw-loci/tme-quant); see [Getting tme-quant](#getting-tme-quant-optional-for-fire) |
 
-> Item **C** is the one dependency you can't download from this repo. Without it the server runs
-> the **Flow** and **Centerline** tracers, and the dialog hides FIRE, **Suggest parameters** and
-> TACS. Add it any time: put the folder in place and start the server again, and setup builds
-> FIRE.
+### Getting tme-quant (optional, for FIRE)
+
+[tme-quant](https://github.com/uw-loci/tme-quant) is LOCI's Python translation of CurveAlign and
+CT-FIRE, developed separately from this extension. It does not have a published license or a
+packaged release yet, so it is not bundled here. At the time of writing, its FIRE code is on the
+`32-convert-ctfire` branch:
+
+```
+cd C:\CTFireTest
+git clone -b 32-convert-ctfire https://github.com/uw-loci/tme-quant.git tme-quant
+```
+
+Without git, download that branch as a ZIP from GitHub (**Code > Download ZIP** with the branch
+selected), extract it, and rename the extracted folder to `tme-quant`. Then start the server
+again: setup notices the new folder and builds the FIRE engine.
 
 ### 1. Install the extension in QuPath
 Take the jar (**A**) and **drag it onto the QuPath window** (or copy it into your QuPath
-*extensions* directory). Restart QuPath. You'll get an **Extensions ▸ TME Quant** menu.
+*extensions* directory). Restart QuPath. You'll get an **Extensions > Fiber Tracing** menu.
 
-### 2. Set up + start the FIRE server (Windows, one file)
-Lay out a folder so the server scripts (**B**) and the pipeline (**C**) sit side by side:
+### 2. Set up and start the fiber server (Windows, one file)
+Lay out a folder so the server scripts (**B**) and, optionally, tme-quant (**C**) sit side by side:
 
 ```
 CTFireTest\
   fiber_socket_bridge\   <- extract the server scripts zip (B) here
-  tme-quant\             <- extract the FIRE pipeline (C) here
+  tme-quant\             <- optional: tme-quant (C), for FIRE
 ```
 
-Then **double-click `fiber_socket_bridge\tmequant_server.bat`**. On first run it:
+Then **double-click `fiber_socket_bridge\fiber_tracing_server.bat`**. On first run it:
 
-1. If **MSYS2** is missing it **asks before installing** — install to the default `C:\msys64`
+1. If **MSYS2** is missing, **asks before installing**: install to the default `C:\msys64`
    via `winget`, install it yourself to any drive (the MSYS2 installer lets you pick a folder),
-   or quit. Set `MSYS2_ROOT` beforehand to target a different drive,
-2. runs the one-time setup (system update + `setup_fire_server.sh`: dependencies, virtual env,
-   and validates/builds the FIRE backend), guarded by a `.tmequant_setup_ok` marker, then
-3. starts the server. You'll see `Fiber socket server listening on 127.0.0.1:5101 (backend=real)`.
+   or quit. Set `MSYS2_ROOT` beforehand to target a different drive.
+2. Runs the one-time setup (system update + `setup_fire_server.sh`: dependencies, virtual env,
+   and the FIRE engine if tme-quant is present), guarded by a `.fiber_tracing_setup_ok` marker.
+3. Starts the server. You'll see `Fiber socket server listening on 127.0.0.1:5101 (backend=real)`.
 
-> ⏱️ **First run downloads several hundred MB and builds the engine — budget ~5–15 minutes**
-> (longer on a slow network). It isn't frozen; leave the window open. Later runs skip setup and
-> start in seconds.
+> **First run downloads several hundred MB, so budget about 5-15 minutes** (longer on a slow
+> network). It isn't frozen; leave the window open. Later runs skip setup and start in seconds.
 
 ### 3. Let QuPath start the server for you
-Open **Extensions ▸ TME Quant ▸ Analyze fibers in selected region…**. The first time, if the
-server isn't running, QuPath offers to **locate the launcher** — point it at
-`tmequant_server.bat`. From then on, opening the dialog **starts the server automatically** and
-waits for it to be ready. You can change the launcher path any time via
-**Extensions ▸ TME Quant ▸ Configure fiber server launcher…** or in QuPath
-**Preferences ▸ TME Quant** (where you can also turn auto-launch off).
+Open **Extensions > Fiber Tracing > Trace Fibers...**. The first time, if the server isn't
+running, QuPath offers to **locate the launcher**: point it at `fiber_tracing_server.bat`. From
+then on, opening the dialog **starts the server automatically** and waits for it to be ready.
+You can change the launcher path any time via
+**Extensions > Fiber Tracing > Configure fiber server launcher...** or in QuPath
+**Preferences > Fiber Tracing** (where you can also turn auto-launch off).
 
 > Full step-by-step (including the manual fallback if a step fails):
 > [server/WINDOWS_SETUP_GUIDE.md](server/WINDOWS_SETUP_GUIDE.md).
@@ -160,9 +182,9 @@ waits for it to be ready. You can change the launcher path any time via
 <summary><b>Expand</b></summary>
 
 1. **Open an image** and draw/select an **area annotation** over the tissue you want to analyze.
-2. **Extensions ▸ TME Quant ▸ Analyze fibers in selected region…**
+2. **Extensions ▸ Fiber Tracing ▸ Trace Fibers…**
 3. **① Thresholding** — pick the collagen channel and set the **Background threshold** by eye: the
-   red mask shows exactly which pixels FIRE will treat as collagen. Adjust **Downsample** and
+   red mask shows exactly which pixels the tracers will treat as collagen. Adjust **Downsample** and
    **Smoothing** here too. Collapse this section once it looks right.
 4. **② Fiber detection** — click **Preview fibers** to trace. Scroll to zoom either preview, drag
    to pan (they stay in sync), and **double-click** to pick the tile for "One tile (fast)".
@@ -172,7 +194,7 @@ waits for it to be ready. You can change the launcher path any time via
 6. **Add to image** — commits the fibers as `Fiber` (and `TACS-2/3`) objects. The dialog stays
    open so you can run more regions; it follows your QuPath selection live.
 
-For TACS: select a larger region, tick **Classify TACS…**, and choose a tumour-boundary annotation
+For TACS: select a larger region, tick **Classify TACS…**, and choose a tumor-boundary annotation
 that sits inside the region.
 
 A complete walkthrough of every control is in
@@ -188,7 +210,7 @@ A complete walkthrough of every control is in
 <summary><b>Expand</b></summary>
 
 - **Every analysis finds 0 fibers (even with good settings / traced ground truth)** — first run
-  **Extensions ▸ TME Quant ▸ Self-test fiber engine…**. It runs FIRE on a built-in test image full
+  **Extensions ▸ Fiber Tracing ▸ Self-test fiber engine…**. It runs a tracer on a built-in test image full
   of obvious fibers and tells you whether the *engine itself* works:
   - **"Fiber engine OK ✓"** → the engine is fine; it's a settings/image issue — set the Background
     threshold so the red mask outlines collagen (not noise), and see
@@ -203,7 +225,7 @@ A complete walkthrough of every control is in
 - **First run seems stuck** — it isn't; the one-time setup downloads several hundred MB and builds
   the FIRE engine (~5–15 min). Leave the window open until the "listening" line appears.
 - **"Could not reach fiber server"** — the server window isn't running, or is still loading (the
-  first start takes ~30–40 s while the C++ backend loads). Start `tmequant_server.bat`, wait for
+  first start takes ~30–40 s while the C++ backend loads). Start `fiber_tracing_server.bat`, wait for
   the "listening" banner, then retry.
 - **`backend = synthetic`** (from *Ping fiber server*, or a warning when the dialog opens) — the
   server's analysis libraries (numpy, scipy, scikit-image) didn't load, so you're on a test
@@ -214,7 +236,7 @@ A complete walkthrough of every control is in
   server* says why. To add FIRE, put `tme-quant` next to `fiber_socket_bridge` and restart the
   server; if it still does not load, run `server/diagnose_backend.sh`.
 - **"The syntax of the command is incorrect." / window closes instantly** — make sure you have the
-  latest `tmequant-server-<version>.zip` from Releases (older batch files had this bug).
+  latest `fiber-tracing-server-<version>.zip` from Releases (older batch files had this bug).
 - **Fibers look scrambled / all horizontal** — make sure the server is the current build; older
   backends mis-handled non-square tiles.
 - **Preview is cropped to a small region** — that's the tuning region. Tick **Use whole image** or
@@ -230,13 +252,15 @@ A complete walkthrough of every control is in
 <summary><b>Expand</b></summary>
 
 ```
-QuPath (this extension)  --TCP socket (127.0.0.1:5101)-->  Python FIRE server  -->  CT-FIRE backend
-   region PNG + params (JSON)                                analyze / gridsearch       (compiled C++)
+QuPath (this extension)  --TCP socket (127.0.0.1:5101)-->  Python fiber server  -->  Flow / Centerline (built in)
+   region PNG + params (JSON)                                analyze / gridsearch   -->  FIRE via tme-quant (optional,
+                                                                                         compiled C++ engine)
    <-- fibers (JSON) ----------------------------------------
 ```
 
-The extension only speaks a small socket protocol; all fiber math is delegated to the external
-server. That keeps this repo free of the restricted upstream code.
+The extension only speaks a small socket protocol; all fiber tracing happens in the server. The
+Flow and Centerline tracers are part of this repo; FIRE comes from tme-quant, installed
+separately.
 
 </details>
 
@@ -249,7 +273,7 @@ server. That keeps this repo free of the restricted upstream code.
 
 ```bash
 ./gradlew shadowJar
-# -> build/libs/qupath-extension-tme-quant-<version>-all.jar
+# -> build/libs/qupath-extension-fiber-tracing-<version>-all.jar
 ```
 
 Requires a JDK compatible with QuPath 0.7 (Java 21+). The QuPath libraries are provided at
@@ -268,22 +292,27 @@ and line-ending gotchas that are easy to re-introduce.
 <details>
 <summary><b>Expand</b></summary>
 
-This extension is a thin QuPath client. The science it surfaces, and the engineering patterns it
-reuses, come from other projects — please credit them.
+The methods behind the tracers, and the engineering patterns the extension reuses, come from
+other projects. Please credit them.
 
 ### Methods this builds on (please cite in publications)
 
 - **QuPath** — the host application. Bankhead P, Loughrey M B, Fernández J A, et al. (2017).
   *QuPath: Open source software for digital pathology image analysis.* **Scientific Reports**
   7:16878.
-- **CT-FIRE / FIRE** — the collagen fiber-extraction algorithm this drives. Bredfeldt J S, Liu Y,
+- **FIRE** - the fiber extraction algorithm behind the FIRE tracer. Stein A M, Vader D A,
+  Jawerth L M, Weitz D A, Sander L M (2008). *An algorithm for extracting the network geometry of
+  three-dimensional collagen gels.* **Journal of Microscopy** 232(3):463-475.
+  doi:10.1111/j.1365-2818.2008.02141.x
+- **CT-FIRE** - curvelet denoising followed by FIRE, whose FIRE settings the FIRE tracer
+  follows. Bredfeldt J S, Liu Y,
   Pehlke C A, Conklin M W, Szulczewski J M, Inman D R, Keely P J, Nowak R D, Mackie T R,
   Eliceiri K W (2014). *Computational segmentation of collagen fibers from second-harmonic
   generation images of breast cancer.* **Journal of Biomedical Optics** 19(1):016007.
 - **CurveAlign** — collagen fiber quantification/alignment from
   [LOCI, UW–Madison](https://loci.wisc.edu/software/curvealign/); `tme-quant` is a Python
   translation of it.
-- **TACS (Tumour-Associated Collagen Signatures)** — the biological basis for the TACS-2/TACS-3
+- **TACS (tumor-associated collagen signatures)** - the biological basis for the TACS-2/TACS-3
   classification. Conklin M W, Eickhoff J C, Riching K M, et al. (2011). *Aligned collagen is a
   prognostic signature for survival in human breast carcinoma.* **Am. J. Pathol.**
   178(3):1221–1232; Provenzano P P, Inman D R, Eliceiri K W, et al. (2008). *Collagen density
@@ -294,16 +323,17 @@ reuses, come from other projects — please credit them.
 
 ### Prior projects this is modeled on
 
-- **TMEQuant / `tme-quant`** — the FIRE collagen pipeline this extension drives over a socket
-  (LOCI/UW–Madison ecosystem). This repo ships only the thin **socket bridge** to it.
+- **[tme-quant](https://github.com/uw-loci/tme-quant)** - LOCI's Python translation of CurveAlign
+  and CT-FIRE. The FIRE tracer runs its FIRE code; this repo does not include it.
 - **QPSC** (`qupath-extension-qpsc` ↔ `microscope_command_server`) — the QuPath-side socket-client
   architecture here (host/port preferences, the 8-byte command + length-prefixed payload wire
   protocol, the launch/ping flow) is deliberately modeled on the QPSC microscope-control extension.
 
 ### Not redistributed here
 
-The FIRE pipeline (`tme-quant`), the compiled CT-FIRE backend (`*.pyd`/`*.so`), **CurveLab**
-(FDCT) and **FFTW** are **not** included in this repo and carry their own licenses — notably
+tme-quant, its compiled FIRE engine (`*.pyd`/`*.so`), **CurveLab** (FDCT) and **FFTW** are
+**not** included in this repo and carry their own terms (tme-quant has no published license yet);
+notably
 **CurveLab is restricted to non-commercial/academic use and cannot be redistributed**. Obtain and
 accept those licenses separately. This extension never uses CurveLab: FIRE runs without it, and
 the Flow and Centerline tracers need neither CurveLab nor `tme-quant`.

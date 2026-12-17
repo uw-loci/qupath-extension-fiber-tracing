@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# tmequant_boot.sh -- first-run setup (if needed) then launch the FIRE socket
-# server. Run INSIDE the MSYS2 UCRT64 shell (tmequant_server.bat does that).
+# fiber_tracing_boot.sh -- first-run setup (if needed) then launch the FIRE socket
+# server. Run INSIDE the MSYS2 UCRT64 shell (fiber_tracing_server.bat does that).
 #
 # Keeping this logic in a script (instead of a long inline `bash -c "..."` in
 # the .bat) avoids cmd.exe mis-parsing braces/semicolons/parentheses.
@@ -20,19 +20,24 @@ pause_close() {
     read _ || true
 }
 
+# An install set up under the extension's former name keeps its markers (no second setup).
+for m in setup_ok fire_ok; do
+    if [ -f ".tmequant_$m" ] && [ ! -f ".fiber_tracing_$m" ]; then mv ".tmequant_$m" ".fiber_tracing_$m"; fi
+done
+
 # The tme-quant folder may have been added after a setup without it: if FIRE does not load yet,
 # run setup again so its engine gets built.
-if [ -f .tmequant_setup_ok ] && [ ! -f .tmequant_fire_ok ] && [ -d "../tme-quant/src/ctfire_py" ]; then
+if [ -f .fiber_tracing_setup_ok ] && [ ! -f .fiber_tracing_fire_ok ] && [ -d "../tme-quant/src/ctfire_py" ]; then
     # shellcheck disable=SC1091
     source ./venv_common.sh
     if PYTHONPATH="../tme-quant/src:../tme-quant/src/tme_quant/src" "$VENV_PY" \
             -c "import ctfire_py.fiber_backend" >/dev/null 2>&1; then
-        touch .tmequant_fire_ok
+        touch .fiber_tracing_fire_ok
     else
-        rm -f .tmequant_setup_ok
+        rm -f .fiber_tracing_setup_ok
     fi
 fi
-if [ ! -f .tmequant_setup_ok ]; then
+if [ ! -f .fiber_tracing_setup_ok ]; then
     echo "==================================================================="
     echo " First-time setup: downloading packages + building the FIRE engine."
     echo " This can take 5-15 minutes (longer on a slow network). It is NOT"
@@ -43,7 +48,7 @@ if [ ! -f .tmequant_setup_ok ]; then
     pacman -Syu --noconfirm || true
     pacman -Su  --noconfirm || true
     if ./setup_fire_server.sh; then
-        touch .tmequant_setup_ok
+        touch .fiber_tracing_setup_ok
         echo "=== Setup complete. ==="
     else
         echo

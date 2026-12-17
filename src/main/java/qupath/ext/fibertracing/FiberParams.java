@@ -1,4 +1,4 @@
-package qupath.ext.tmequant;
+package qupath.ext.fibertracing;
 
 import java.util.List;
 import java.util.Map;
@@ -12,7 +12,7 @@ import com.google.gson.JsonParser;
 /**
  * An FX-free snapshot of the frozen TME-Quant tuning parameters, plus the exact parameter math the
  * interactive dialog uses to turn them into the FIRE request meta. This is the single description of
- * the knobs a headless run ({@link TMEQuant} / {@link FiberEngine}) needs, so a scripted run
+ * the knobs a headless run ({@link FiberTracing} / {@link FiberEngine}) needs, so a scripted run
  * reproduces what the dialog would send.
  *
  * <p>The conversion/threshold formulas here are copied verbatim from
@@ -105,7 +105,7 @@ public final class FiberParams {
     /**
      * Snapshot the persistent preferences the dialog writes as it is tuned, for an image with
      * ({@code calibrated}) or without a pixel size: distances are stored once per unit, and this
-     * picks the set that matches. The threshold comes from {@code tmequant.threshold}, which the
+     * picks the set that matches. The threshold comes from {@code fibertracing.threshold}, which the
      * dialog persists on each commit, so a script default matches the last value tuned
      * interactively.
      */

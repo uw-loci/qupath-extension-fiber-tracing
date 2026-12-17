@@ -1,8 +1,8 @@
-# TME Quant — QuPath Extension (Design Doc 01)
+# Fiber Tracing — QuPath Extension (Design Doc 01)
 
 > The Java/JavaFX client. It owns the UI, reads region pixels, builds the parameter set, talks to
 > the Python server over a socket, and writes fibers back into QuPath. Package
-> `qupath.ext.tmequant`, targets QuPath 0.7 / Java 21. Line numbers drift as the file changes —
+> `qupath.ext.fibertracing`, targets QuPath 0.7 / Java 21. Line numbers drift as the file changes —
 > method names are the stable reference.
 
 ---
@@ -11,7 +11,7 @@
 
 | Class | Lines | Role |
 |---|---|---|
-| `TMEQuantExtension` | ~123 | Entry point. Adds the **Extensions ▸ TME Quant** menu (Analyze, Analyze+TACS, Ping, **Self-test**, Configure launcher) and registers preferences. |
+| `FiberTracingExtension` | ~123 | Entry point. Adds the **Extensions ▸ Fiber Tracing** menu (Analyze, Analyze+TACS, Ping, **Self-test**, Configure launcher) and registers preferences. |
 | `FiberAnalysisDialog` | ~4740 | **The whole workbench.** Thresholding + detection + preview + tuning + commit + project-wide. Detailed in §2. |
 | `FiberSocketClient` | ~337 | Stateless socket client. `ping/analyze/postprocess/gridSearch/shutdown`; Gson response models. Each call opens a fresh socket. |
 | `FiberSocketPreferences` | ~279 | All persistent `PathPrefs` (host/port, launcher, auto-launch, every remembered dialog field incl. `EXTRA_PARAMS`). |
@@ -58,9 +58,9 @@ Entry: `show(qupath, tacsDefault)` validates the image/selection, then calls
 
 - **JavaFX Application Thread:** all UI construction, listeners, mask/preview redraws,
   `setBusy()`, `fail()`.
-- **Named background threads** (one-shot): `tmequant-preview` (runPreview), `tmequant-gridsearch`
-  (Suggest), `tmequant-project-tuning`, `tmequant-batch` (runBatchAnalysis), `tmequant-bg`
-  (refreshBackground region read), `tmequant-commit`, plus `tmequant-ping/-selftest/-server-check/
+- **Named background threads** (one-shot): `fibertracing-preview` (runPreview), `fibertracing-gridsearch`
+  (Suggest), `fibertracing-project-tuning`, `fibertracing-batch` (runBatchAnalysis), `fibertracing-bg`
+  (refreshBackground region read), `fibertracing-commit`, plus `fibertracing-ping/-selftest/-server-check/
   -server-poll` in other classes.
 - **Marshaling:** a worker does socket I/O + image reads, then `Platform.runLater()` to set the
   `lastBg*` fields and redraw. Mid-run progress goes through a `Consumer<String> status` or

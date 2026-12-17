@@ -3,7 +3,7 @@
 fiber_socket_server.py
 ======================
 
-A small TCP socket server that exposes the TMEQuant FIRE-only fiber-extraction
+A small TCP socket server that exposes the tme-quant FIRE-only fiber-extraction
 pipeline to QuPath (or any client), modelled on the wire protocol used by
 `microscope_command_server` <-> `qupath-extension-qpsc`:
 
@@ -319,9 +319,9 @@ _REPO_ROOT = None         # repo path (for spawning the isolated FIRE worker)
 # the server survives. At startup main() PROBES the worker (fire_worker.worker_probe):
 # if the freshly-spawned interpreter cannot load the compiled backend's DLLs, it
 # logs the real error and falls back to in-process automatically -- so isolation is
-# always safe to leave on. Force in-process with TMEQUANT_FIRE_WORKER=0.
+# always safe to leave on. Force in-process with FIBER_TRACING_FIRE_WORKER=0.
 _EXECUTOR = None
-_USE_WORKER = os.environ.get("TMEQUANT_FIRE_WORKER", "1") != "0"
+_USE_WORKER = os.environ.get("FIBER_TRACING_FIRE_WORKER", "1") != "0"
 _W_FIRE = None            # fire_2d_angle in the worker process
 _W_BACKEND_ERR = None     # real fiber_backend import error inside the worker
 # Per-request FIRE timeout, set from the ANALYZE meta (Advanced server settings) so it can be tuned
@@ -345,9 +345,9 @@ def _cfg(meta, key, env_var, default):
 def _default_repo_root() -> Path:
     """Best-effort guess at the tme-quant repo root.
 
-    Override with the TMEQUANT_REPO environment variable.
+    Override with the FIBER_TRACING_REPO environment variable.
     """
-    env = os.environ.get("TMEQUANT_REPO")
+    env = os.environ.get("FIBER_TRACING_REPO")
     if env:
         return Path(env)
     # default: sibling extracted folder next to this script
@@ -1858,7 +1858,7 @@ def _get_executor():
 
 
 _TRACE_EXECUTOR = None
-_TRACE_WORKERS = int(os.environ.get("TMEQUANT_TRACE_WORKERS", "0") or 0)
+_TRACE_WORKERS = int(os.environ.get("FIBER_TRACING_TRACE_WORKERS", "0") or 0)
 _trace_lock = threading.Lock()
 
 
@@ -2094,7 +2094,7 @@ def _run_fire(fire_params_value, ll1, image, raw_mode=False):
     # give usable fibres anyway, so fail it FAST and let the full run skip it (the old 10-min cap made
     # a dense-heavy run take hours — every bad tile burned 10 minutes). Configurable via env.
     fire_timeout = _FIRE_TIMEOUT_OVERRIDE if _FIRE_TIMEOUT_OVERRIDE else float(
-        os.environ.get("TMEQUANT_FIRE_TIMEOUT", "180") or 180)
+        os.environ.get("FIBER_TRACING_FIRE_TIMEOUT", "180") or 180)
     try:
         return fut.result(timeout=fire_timeout)
     except concurrent.futures.process.BrokenProcessPool:
@@ -2221,7 +2221,7 @@ def _ridge_threshold(fiberness: np.ndarray) -> int:
     pos = fiberness[fiberness > 0]
     if pos.size < 16:
         return 8
-    t = float(np.percentile(pos, _cfg({}, "ridge_pct", "TMEQUANT_RIDGE_PCT", 60.0)))
+    t = float(np.percentile(pos, _cfg({}, "ridge_pct", "FIBER_TRACING_RIDGE_PCT", 60.0)))
     return int(min(200, max(4, round(t))))
 
 
@@ -2708,7 +2708,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # field ~34% of the thresholded "collagen" was nuclei, which drove the guard to raise the
     # threshold and under-detect real collagen). The cost is that a fibre CROSSING an excluded
     # object is cut in two, so this is off by default -- the graded post-trace filter is preferred.
-    if excl is not None and _cfg(meta, "exclude_erase", "TMEQUANT_EXCLUDE_ERASE", 0.0) > 0:
+    if excl is not None and _cfg(meta, "exclude_erase", "FIBER_TRACING_EXCLUDE_ERASE", 0.0) > 0:
         imn = imn.copy()
         imn[excl] = 0.0
         logger.info("Exclusion mask: ERASED from the image before tracing (hard mode) -- fibers "
@@ -2768,19 +2768,19 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     if use_centerline:
         cl_fibers = trace_centerlines(
             imn, thr_used,
-            smooth_sigma=_cfg(meta, "cl_smooth", "TMEQUANT_CL_SMOOTH", 2.0),
+            smooth_sigma=_cfg(meta, "cl_smooth", "FIBER_TRACING_CL_SMOOTH", 2.0),
             min_len_px=max(1.0, ll1),
-            link_turn_deg=_cfg(meta, "cl_link_turn", "TMEQUANT_CL_LINK_TURN", 60.0))
+            link_turn_deg=_cfg(meta, "cl_link_turn", "FIBER_TRACING_CL_LINK_TURN", 60.0))
         logger.info("Centerline tracer: %d fiber(s) from the medial axis (threshold %.0f).",
                     len(cl_fibers), thr_used)
     elif use_flow:
         cl_fibers = trace_flow(
             imn, imn > thr_used,
-            parallel_px=_cfg(meta, "flow_parallel_px", "TMEQUANT_FLOW_PARALLEL", 17.0),
+            parallel_px=_cfg(meta, "flow_parallel_px", "FIBER_TRACING_FLOW_PARALLEL", 17.0),
             min_len_px=max(1.0, ll1))
         logger.info("Flow tracer: %d fiber(s) from the orientation field (threshold %.0f, "
                     "parallel spacing %.0f px).", len(cl_fibers), thr_used,
-                    _cfg(meta, "flow_parallel_px", "TMEQUANT_FLOW_PARALLEL", 17.0))
+                    _cfg(meta, "flow_parallel_px", "FIBER_TRACING_FLOW_PARALLEL", 17.0))
 
     # PROACTIVE density guard. The reactive retry below only helps for a CATCHABLE
     # failure (bad_alloc / an isolated-worker crash). When FIRE runs in-process
@@ -2790,7 +2790,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # foreground fraction is above a safe cap, raise the threshold up-front (the
     # same lever the retry uses) until it drops under the cap. Tiles below the cap
     # are untouched, so normal images are unaffected.
-    DENSITY_CAP = _cfg(meta, "density_cap", "TMEQUANT_DENSITY_CAP", 0.35)
+    DENSITY_CAP = _cfg(meta, "density_cap", "FIBER_TRACING_DENSITY_CAP", 0.35)
     guard_frac = frac_above
     guarded = False
     while (not raw_mode) and (not use_centerline) and (not use_flow) and guard_frac > DENSITY_CAP and thr_used < 254.0:
@@ -2826,8 +2826,8 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # So the cap sits between the largest known-good (143,586) and the smallest known-bad
     # (338,287). Raising the THRESHOLD is the lever that breaks the web apart; seed spacing does
     # nothing and downsampling makes it worse (it merges the gaps). The centerline tracer has no
-    # linking step, so it is exempt. Env: TMEQUANT_WEB_CAP (0 disables).
-    WEB_CAP = _cfg(meta, "web_cap", "TMEQUANT_WEB_CAP", 200000.0)
+    # linking step, so it is exempt. Env: FIBER_TRACING_WEB_CAP (0 disables).
+    WEB_CAP = _cfg(meta, "web_cap", "FIBER_TRACING_WEB_CAP", 200000.0)
     if (not raw_mode) and (not use_centerline) and (not use_flow) and WEB_CAP > 0:
         try:
             web_px = _largest_component_skeleton(imn > thr_used)
@@ -2851,7 +2851,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
                     "tracing, which would otherwise have run until the %.0fs timeout for no "
                     "fibers. %s",
                     web_before, int(WEB_CAP), thr_before, thr_used, web_px,
-                    _cfg(meta, "fire_timeout", "TMEQUANT_FIRE_TIMEOUT", 180), _WEB_HINT)
+                    _cfg(meta, "fire_timeout", "FIBER_TRACING_FIRE_TIMEOUT", 180), _WEB_HINT)
             else:
                 # Still one web at the threshold ceiling: tracing WILL burn the full timeout and
                 # return nothing, so fail now and let the run move on to the next tile.
@@ -2866,8 +2866,8 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # thousands of seeds -> the extension hangs (and, in-process, can segfault). Estimate the seed
     # count ~ foreground_px / seed_spacing^2 and raise the seed spacing until it is under a safe cap,
     # BEFORE tracing. Coarser seeding loses some fine curvature, but that beats a hung/killed tile;
-    # sparse tiles are far under the cap and untouched. Env: TMEQUANT_SEED_CAP.
-    SEED_CAP = _cfg(meta, "seed_cap", "TMEQUANT_SEED_CAP", 15000)
+    # sparse tiles are far under the cap and untouched. Env: FIBER_TRACING_SEED_CAP.
+    SEED_CAP = _cfg(meta, "seed_cap", "FIBER_TRACING_SEED_CAP", 15000)
     fg_px = float(np.count_nonzero(imn > thr_used))
     est_seeds = fg_px / max(1.0, seed_used * seed_used)
     if (not raw_mode) and (not use_centerline) and (not use_flow) and est_seeds > SEED_CAP:
@@ -2884,7 +2884,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
 
     # Per-tile FIRE timeout from the meta (Advanced server settings), read by _run_fire.
     global _FIRE_TIMEOUT_OVERRIDE
-    _FIRE_TIMEOUT_OVERRIDE = _cfg(meta, "fire_timeout", "TMEQUANT_FIRE_TIMEOUT", 180)
+    _FIRE_TIMEOUT_OVERRIDE = _cfg(meta, "fire_timeout", "FIBER_TRACING_FIRE_TIMEOUT", 180)
     fibers = cl_fibers  # centerline tracer already produced them; skip the FIRE attempt loop
     max_attempts = 4
     for attempt in (() if (use_centerline or use_flow) else range(max_attempts)):
@@ -2944,19 +2944,19 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # trace that merely chorded across a crimp bend isn't mistaken for a jump between bundles.
     # The centerline tracer's output already IS the medial axis, so it is skipped. snap_centerline<=0 off.
     if fibers and not raw_mode and not use_centerline and not use_flow \
-            and _cfg(meta, "snap_centerline", "TMEQUANT_SNAP_CENTERLINE", 1.0) > 0:
+            and _cfg(meta, "snap_centerline", "FIBER_TRACING_SNAP_CENTERLINE", 1.0) > 0:
         fibers = _snap_to_centerline(
             fibers, imn, float(fire_p.get("thresh_im2", thr_used) or thr_used),
-            search_px=_cfg(meta, "snap_search_px", "TMEQUANT_SNAP_SEARCH", 6.0))
+            search_px=_cfg(meta, "snap_search_px", "FIBER_TRACING_SNAP_SEARCH", 6.0))
         logger.info("Centerline snap: refined %d FIRE trace(s) onto the collagen medial axis.", len(fibers))
 
     if fibers and not raw_mode:
         before_split = len(fibers)
         fibers = _split_bridging_fibers(
             fibers, imn, float(fire_p.get("thresh_im2", thr_used) or thr_used),
-            gap_frac=_cfg(meta, "split_gap_frac", "TMEQUANT_SPLIT_GAP_FRAC", 0.4),
-            jump_mult=_cfg(meta, "split_jump_mult", "TMEQUANT_SPLIT_JUMP_MULT", 4.0),
-            valley_frac=_cfg(meta, "split_valley_frac", "TMEQUANT_SPLIT_VALLEY_FRAC", 0.55))
+            gap_frac=_cfg(meta, "split_gap_frac", "FIBER_TRACING_SPLIT_GAP_FRAC", 0.4),
+            jump_mult=_cfg(meta, "split_jump_mult", "FIBER_TRACING_SPLIT_JUMP_MULT", 4.0),
+            valley_frac=_cfg(meta, "split_valley_frac", "FIBER_TRACING_SPLIT_VALLEY_FRAC", 0.55))
         if len(fibers) != before_split:
             logger.info("Bridge split: %d -> %d fibers (cut cross-gap links).",
                         before_split, len(fibers))
@@ -2988,7 +2988,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     if fibers and not raw_mode:
         before_edge = len(fibers)
         fibers = _trim_edge_tails(fibers, orig_w, orig_h,
-                                  margin=_cfg(meta, "edge_trim_margin", "TMEQUANT_EDGE_MARGIN", 3.0))
+                                  margin=_cfg(meta, "edge_trim_margin", "FIBER_TRACING_EDGE_MARGIN", 3.0))
         if len(fibers) != before_edge:
             logger.info("Edge filter: dropped %d fiber(s) left too short after trimming edge caps.",
                         before_edge - len(fibers))
@@ -2997,11 +2997,11 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # peel spokes radiating out of one, keep fibres that merely cross it). Runs before the flow and
     # duplicate filters so those see the cleaned set.
     if fibers and excl is not None:
-        max_frac = _cfg(meta, "exclude_max_frac", "TMEQUANT_EXCLUDE_MAX_FRAC", 0.5)
+        max_frac = _cfg(meta, "exclude_max_frac", "FIBER_TRACING_EXCLUDE_MAX_FRAC", 0.5)
         fibers, n_ex_drop, n_ex_trim = _apply_exclusion(
             fibers, excl,
             max_frac=max_frac,
-            trim=_cfg(meta, "exclude_trim", "TMEQUANT_EXCLUDE_TRIM", 1.0) > 0,
+            trim=_cfg(meta, "exclude_trim", "FIBER_TRACING_EXCLUDE_TRIM", 1.0) > 0,
             min_len=ll1)
         if n_ex_drop or n_ex_trim:
             logger.info("Exclusion mask: dropped %d fiber(s) >=%.0f%% inside an excluded region, "
@@ -3015,12 +3015,12 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # ridge). flow_off_deg<=0 disables. The coherence gate (flow_coh) is the safety dial -- higher
     # leaves mixed-orientation tissue alone.
     if fibers and not raw_mode:
-        flow_off = _cfg(meta, "flow_off_deg", "TMEQUANT_FLOW_OFF_DEG", 52.0)
+        flow_off = _cfg(meta, "flow_off_deg", "FIBER_TRACING_FLOW_OFF_DEG", 52.0)
         if flow_off > 0:
             before_flow = len(fibers)
             fibers = _remove_flow_crossers(
                 fibers, imn,
-                coh_strong=_cfg(meta, "flow_coh", "TMEQUANT_FLOW_COH", 0.55),
+                coh_strong=_cfg(meta, "flow_coh", "FIBER_TRACING_FLOW_COH", 0.55),
                 off_deg=flow_off)
             if len(fibers) != before_flow:
                 logger.info("Flow filter: removed %d fiber(s) running across the local flow.",
@@ -3029,7 +3029,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # OPTIONAL anti-flow check. Reports (and only removes if asked) fibres that run against an
     # INDEPENDENTLY estimated local flow -- a self-audit the tracer cannot perform on itself.
     # anti_flow_check>0 attaches the score; anti_flow_max_deg>0 also drops fibres above it.
-    if fibers and not raw_mode and _cfg(meta, "anti_flow_check", "TMEQUANT_ANTI_FLOW", 0.0) > 0:
+    if fibers and not raw_mode and _cfg(meta, "anti_flow_check", "FIBER_TRACING_ANTI_FLOW", 0.0) > 0:
         try:
             scores = _anti_flow_scores(fibers, imn)
             for f, sc in zip(fibers, scores):
@@ -3038,7 +3038,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
             logger.info("Anti-flow check: %d of %d fiber(s) run >40 deg against the independent "
                         "flow estimate (scored, not removed unless a limit is set).",
                         bad, len(fibers))
-            lim = _cfg(meta, "anti_flow_max_deg", "TMEQUANT_ANTI_FLOW_MAX", 0.0)
+            lim = _cfg(meta, "anti_flow_max_deg", "FIBER_TRACING_ANTI_FLOW_MAX", 0.0)
             if lim > 0:
                 before = len(fibers)
                 fibers = [f for f in fibers
@@ -3056,8 +3056,8 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     if fibers and not raw_mode:
         fibers, n_retrace = _split_self_retrace(
             fibers,
-            min_sep=_cfg(meta, "retrace_sep", "TMEQUANT_RETRACE_SEP", 8.0),
-            lag_px=_cfg(meta, "retrace_lag", "TMEQUANT_RETRACE_LAG", 30.0))
+            min_sep=_cfg(meta, "retrace_sep", "FIBER_TRACING_RETRACE_SEP", 8.0),
+            lag_px=_cfg(meta, "retrace_lag", "FIBER_TRACING_RETRACE_LAG", 30.0))
         if n_retrace:
             logger.info("Doubling-back filter: cut %d fiber(s) that retraced their own path "
                         "(kept the longer arm).", n_retrace)
@@ -3068,8 +3068,8 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
         before_dup = len(fibers)
         fibers = _dedup_overlapping_paths(
             fibers,
-            tol_px=_cfg(meta, "dedup_path_tol", "TMEQUANT_DEDUP_PATH_TOL", 6.0),
-            overlap_frac=_cfg(meta, "dedup_overlap", "TMEQUANT_DEDUP_OVERLAP", 0.7))
+            tol_px=_cfg(meta, "dedup_path_tol", "FIBER_TRACING_DEDUP_PATH_TOL", 6.0),
+            overlap_frac=_cfg(meta, "dedup_overlap", "FIBER_TRACING_DEDUP_OVERLAP", 0.7))
         if len(fibers) != before_dup:
             logger.info("Duplicate-path filter: removed %d fiber(s) retracing a longer fiber.",
                         before_dup - len(fibers))
@@ -3470,11 +3470,11 @@ def _serve_loop(host: str, port: int, shutdown_event: threading.Event) -> None:
             # Don't dump a traceback at the user -- explain it and what to do.
             logger.error(
                 "Could not bind %s:%d (%s).\n"
-                "  * A TME Quant server is probably ALREADY running on this port --\n"
+                "  * A Fiber Tracing server is probably ALREADY running on this port --\n"
                 "    look for another console window; if so, just use that one.\n"
                 "  * Otherwise the port is taken by another program. Start this server on a\n"
                 "    different port, e.g.  ./start_fire_server.sh 5102  (and set the same\n"
-                "    port in QuPath Preferences > TME Quant), or stop whatever holds %d.",
+                "    port in QuPath Preferences > Fiber Tracing), or stop whatever holds %d.",
                 host, port, exc, port)
             raise SystemExit(3)
         s.listen()
@@ -3494,13 +3494,13 @@ def _serve_loop(host: str, port: int, shutdown_event: threading.Event) -> None:
 
 def main(argv=None) -> int:
     multiprocessing.freeze_support()  # safe no-op except for frozen Windows builds
-    ap = argparse.ArgumentParser(description="TMEQuant FIRE fiber socket server")
+    ap = argparse.ArgumentParser(description="tme-quant FIRE fiber socket server")
     ap.add_argument("--host", default=DEFAULT_HOST)
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument(
         "--repo",
         default=str(_default_repo_root()),
-        help="Path to the tme-quant repo root (or set TMEQUANT_REPO).",
+        help="Path to the tme-quant repo root (or set FIBER_TRACING_REPO).",
     )
     ap.add_argument(
         "--synthetic",

@@ -1,4 +1,4 @@
-# TME Quant — Install, Launch & Diagnostics (Design Doc 04)
+# Fiber Tracing — Install, Launch & Diagnostics (Design Doc 04)
 
 > How the server gets onto a Windows machine, how QuPath brings it up, and how to tell a broken
 > engine from bad settings. Scripts live in `fiber_socket_bridge/`.
@@ -8,7 +8,7 @@
 ## 1. Deploy layout & prerequisites
 
 ```
-<root>\                       e.g. D:\python_microscope_server\tmequant\
+<root>\                       e.g. D:\python_microscope_server\fiber_tracing\
   fiber_socket_bridge\        server scripts + fiber_socket_server.py
   tme-quant\                  the FIRE pipeline (sibling; note the hyphen) — obtained separately
   venv_fire\                  created by setup (--system-site-packages)
@@ -23,8 +23,8 @@
 
 | Script | Runs where | Purpose |
 |---|---|---|
-| `tmequant_server.bat` | double-click / CMD | **The one file QuPath points at.** Finds/installs MSYS2, first-run setup, then launches. |
-| `tmequant_boot.sh` | inside UCRT64 (called by the .bat) | first-run `pacman -Syu` + `setup_fire_server.sh` guarded by `.tmequant_setup_ok`, then `start_fire_server.sh`. |
+| `fiber_tracing_server.bat` | double-click / CMD | **The one file QuPath points at.** Finds/installs MSYS2, first-run setup, then launches. |
+| `fiber_tracing_boot.sh` | inside UCRT64 (called by the .bat) | first-run `pacman -Syu` + `setup_fire_server.sh` guarded by `.fiber_tracing_setup_ok`, then `start_fire_server.sh`. |
 | `setup_fire_server.sh` | UCRT64 | idempotent one-time setup: pacman packages, `venv_fire` (system-site-packages), validate/auto-rebuild the backend. |
 | `build_backend.sh` | UCRT64 | force-recompile the CT-FIRE `.pyd` from source for this machine. |
 | `start_fire_server.sh` | UCRT64 | per-session launch; binds 127.0.0.1:5101; prints the "listening" banner. |
@@ -34,7 +34,7 @@
 ### How the .bat invokes MSYS2 (the fragile bit)
 ```
 cd /d "%~dp0."
-call "%MSYS2_ROOT%\msys2_shell.cmd" -ucrt64 -defterm -no-start -here -c "./tmequant_boot.sh %PORT%"
+call "%MSYS2_ROOT%\msys2_shell.cmd" -ucrt64 -defterm -no-start -here -c "./fiber_tracing_boot.sh %PORT%"
 ```
 - `-ucrt64` selects the toolchain, `-defterm` uses the current console, `-no-start` avoids a
   relaunch, `-here` lands MSYS2 in the current dir.
@@ -52,9 +52,9 @@ unreliable for the MSYS2 package, so for a non-C: drive use the GUI installer's 
 
 ## 3. QuPath auto-launch (`ServerLauncher.java`, `FiberSocketPreferences`)
 
-- Prefs: `tmequant.serverLauncher` (path to `tmequant_server.bat`) and `tmequant.autoLaunchServer`
-  (default true). Set via **Extensions ▸ TME Quant ▸ Configure fiber server launcher…** or QuPath
-  **Preferences ▸ TME Quant**.
+- Prefs: `fibertracing.serverLauncher` (path to `fiber_tracing_server.bat`) and `fibertracing.autoLaunchServer`
+  (default true). Set via **Extensions ▸ Fiber Tracing ▸ Configure fiber server launcher…** or QuPath
+  **Preferences ▸ Fiber Tracing**.
 - When the dialog opens and the server isn't reachable, `ServerLauncher.ensureReachable` either
   auto-launches the batch and polls until ready, or (if unset) prompts to **Locate launcher…**.
 - On Windows it launches detached in its own console (`cmd /c start "" "<path>"`) so the user sees
@@ -96,8 +96,8 @@ restart the server → self-test again. Equivalent manual commands (UCRT64 shell
 
 ## 5. First-run expectations
 
-First `tmequant_server.bat` run downloads several hundred MB and compiles the engine: **~5-15 min**,
-not frozen. It writes `.tmequant_setup_ok` so later runs skip straight to launch (seconds). Success
+First `fiber_tracing_server.bat` run downloads several hundred MB and compiles the engine: **~5-15 min**,
+not frozen. It writes `.fiber_tracing_setup_ok` so later runs skip straight to launch (seconds). Success
 = `Fiber socket server listening on 127.0.0.1:5101 (backend=real)`.
 
 ## 6. Common failure signatures
