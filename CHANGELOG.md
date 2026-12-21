@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.2
+
+**FIRE's linking defaults follow CT-FIRE.** Link distance is now 2.6 µm (15 px on an uncalibrated
+image, CT-FIRE's default) instead of 30 µm, and the Cross-link search box 0.5 µm (3 px) instead of
+6 µm. With the old values FIRE joined pieces across neighboring fibers, so its traces ran across
+bundles. On the hand-traced PDAC box FIRE now follows 52 of 176 traced fibers instead of 8 (93
+instead of 17 at the looser 20 px / 60° tolerance); Flow and Centerline do not link and are
+unchanged. Saved values still at the old defaults move to the new ones once; values you changed
+are kept.
+
+**Dense tiles fail instead of being traced at a different threshold.** When FIRE cannot trace a
+tile at your threshold (its collagen forms one huge connected network, or FIRE crashed on it), the
+tile now fails and has no fibers, and a warning at the end of the run (and in a batch, per image)
+lists the failed tiles. Before, the server quietly raised the threshold for that tile. The new
+preference **Allow adaptive thresholding in dense tiles** (Preferences > Fiber Tracing, off by
+default) brings the old behavior back. Scripts log the same warning.
+
 ## 0.3.1
 
 **One fixed intensity range for every image.** Before tracing, each region is turned into an 8-bit

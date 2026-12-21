@@ -172,6 +172,8 @@ public final class FiberSocketPreferences {
     /** White point of the fixed 8-bit range sent to the tracers (native units); 0 = 5 x threshold. */
     private static final DoubleProperty WHITE_POINT =
             PathPrefs.createPersistentPreference("fibertracing.whitePoint", 0.0);
+    private static final BooleanProperty ADAPTIVE_DENSE =
+            PathPrefs.createPersistentPreference("fibertracing.adaptiveDenseTiles", false);
     // Distances the user types in the dialog's own unit: microns on a calibrated image,
     // full-resolution pixels on an uncalibrated one. Each is stored once PER UNIT, so a value tuned
     // on an uncalibrated image never comes back as microns on a calibrated one (or the reverse).
@@ -196,14 +198,16 @@ public final class FiberSocketPreferences {
     // wander into adjacent structures, minimal recall cost vs 70-89 deg). Raise for curvier samples.
     private static final DoubleProperty BEND_ANGLE =
             PathPrefs.createPersistentPreference("fibertracing.bendAngle2", 60.0);
+    // Link distance and cross-link box: CT-FIRE's 15 px link distance, and a small cross-link box,
+    // scored best on the hand-traced PDAC box (0.17 um/px); in px they also hold for uncalibrated images.
     private static final UnitScopedDouble LINK_DISTANCE =
-            new UnitScopedDouble("fibertracing.linkDistanceUm", 30.0);
+            UnitScopedDouble.withDefaults("fibertracing.linkDistanceUm", 2.6, 15.0);
     private static final DoubleProperty LINK_ANGLE =
             PathPrefs.createPersistentPreference("fibertracing.linkAngle", 30.0);
     private static final UnitScopedDouble MAX_WIDTH =
             new UnitScopedDouble("fibertracing.maxWidthUm", 40.0);
     private static final UnitScopedDouble XLINK_BOX =
-            new UnitScopedDouble("fibertracing.xlinkBoxUm", 6.0);
+            UnitScopedDouble.withDefaults("fibertracing.xlinkBoxUm", 0.5, 3.0);
     private static final DoubleProperty ANGLE_EXTEND =
             PathPrefs.createPersistentPreference("fibertracing.angleExtend", 10.0);
     private static final DoubleProperty DXLINK =
@@ -321,6 +325,14 @@ public final class FiberSocketPreferences {
 
     public static DoubleProperty whitePointProperty() {
         return WHITE_POINT;
+    }
+
+    /**
+     * When true, the server may raise the threshold on a tile that is too dense or too connected
+     * to trace, or that crashed FIRE. When false (default) such a tile fails and is reported.
+     */
+    public static BooleanProperty adaptiveDenseTilesProperty() {
+        return ADAPTIVE_DENSE;
     }
 
     public static void setThreshold(double v) {
@@ -528,6 +540,11 @@ public final class FiberSocketPreferences {
         UnitScopedDouble(String umKey, double dflt) {
             this.um = PathPrefs.createPersistentPreference(umKey, dflt);
             this.fullResPx = PathPrefs.createPersistentPreference(pxKey(umKey), dflt);
+        }
+
+        /** As the constructor, with different defaults in microns and in full-resolution pixels. */
+        static UnitScopedDouble withDefaults(String umKey, double umDefault, double pxDefault) {
+            return new UnitScopedDouble(umKey, umDefault, pxDefault);
         }
 
         /** As above, with the micron key seeded from an older key that carried no unit. */

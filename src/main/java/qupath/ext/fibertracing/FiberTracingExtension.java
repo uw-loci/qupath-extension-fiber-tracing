@@ -45,6 +45,7 @@ public final class FiberTracingExtension implements QuPathExtension {
         }
         installed = true;
         copyOldPreferences();
+        moveOldLinkingDefaults();
         addMenuItems(qupath);
         registerPreferences(qupath);
         // Cyclic colormaps for angle measurement maps, where 0 and 180 degrees are the SAME
@@ -107,6 +108,36 @@ public final class FiberTracingExtension implements QuPathExtension {
         }
     }
 
+    /**
+     * Once: settings still at the former linking defaults (link distance 30, cross-link box 6, in
+     * microns or pixels) are removed so the new defaults apply; values the user changed are kept.
+     */
+    private static void moveOldLinkingDefaults() {
+        try {
+            var prefs = PathPrefs.getUserPreferences();
+            if (prefs.get("fibertracing.linkDefaults032", null) != null) {
+                return;
+            }
+            String[][] old = {{"fibertracing.linkDistanceUm", "30.0"}, {"fibertracing.linkDistanceFullResPx", "30.0"},
+                    {"fibertracing.xlinkBoxUm", "6.0"}, {"fibertracing.xlinkBoxFullResPx", "6.0"}};
+            int n = 0;
+            for (String[] kv : old) {
+                String v = prefs.get(kv[0], null);
+                if (v != null && Math.abs(Double.parseDouble(v) - Double.parseDouble(kv[1])) < 1e-9) {
+                    prefs.remove(kv[0]);
+                    n++;
+                }
+            }
+            prefs.put("fibertracing.linkDefaults032", "true");
+            prefs.flush();
+            if (n > 0) {
+                logger.info("Moved {} linking setting(s) from the former defaults to the new ones", n);
+            }
+        } catch (Exception ex) {
+            logger.warn("Could not update the former linking defaults", ex);
+        }
+    }
+
     /** Surface the server launcher + auto-launch settings in QuPath's Preferences pane. */
     private void registerPreferences(QuPathGUI qupath) {
         try {
@@ -121,6 +152,14 @@ public final class FiberTracingExtension implements QuPathExtension {
                     "Auto-launch fiber server", EXTENSION_NAME,
                     "When the Fiber Tracing dialog opens and the server isn't reachable, automatically "
                             + "run the configured launcher above and wait for it to start.");
+            pane.addPropertyPreference(
+                    FiberSocketPreferences.adaptiveDenseTilesProperty(), Boolean.class,
+                    "Allow adaptive thresholding in dense tiles", EXTENSION_NAME,
+                    "Off (default): a tile that FIRE cannot trace at your threshold (too dense, one huge "
+                            + "connected network, or FIRE crashed on it) fails, has no fibers, and is "
+                            + "reported at the end of the run. On: the server raises the threshold for that "
+                            + "tile until it traces, so it gets fibers, but traced at a different threshold "
+                            + "from the rest of the image.");
             pane.addPropertyPreference(
                     FiberSocketPreferences.maxTileDimProperty(), Double.class,
                     "Max tile size (px)", EXTENSION_NAME,

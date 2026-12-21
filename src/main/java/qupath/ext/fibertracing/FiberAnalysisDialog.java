@@ -25,6 +25,7 @@ import javafx.scene.control.Hyperlink;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Alert;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
@@ -267,6 +268,9 @@ public final class FiberAnalysisDialog {
     private int suggestTotalRuns;                    // total FIRE runs the last Suggest performed
     // The single open "Suggested parameters" window + its data (so a new run can offer to save it).
     private Stage suggestStage;
+    private Stage dialogStage;
+    private int lastFailedTiles = 0;
+    private int lastTileCount = 0;
     private List<AggResult> suggestResults;
     private List<Piece> suggestPieces;
     private boolean suggestSupervised;
@@ -530,6 +534,7 @@ public final class FiberAnalysisDialog {
 
     private void buildAndShow(boolean tacsDefault) {
         Stage stage = new Stage();
+        dialogStage = stage;
         stage.initModality(Modality.NONE);
         stage.setTitle(TITLE);
 
@@ -780,14 +785,13 @@ public final class FiberAnalysisDialog {
         distSmoothSpinner = spinnerD(0.0, 5.0, 0.3, 0.1); // sigma_d
         seedSensSpinner = spinnerD(0.0, 1.0, 0.2, 0.05); // thresh_LMP
         // Cross-link search box in microns (calibrated) / full-res px — downsample-independent.
-        // Default 6 µm ≈ the old 3-analysed-px default at downsample 4 and ~0.5 µm/px.
-        xlinkBoxSpinner = spinnerD(0.5, 50.0, 6.0, 0.5); // s_xlinkbox
+        xlinkBoxSpinner = spinnerD(0.1, 50.0, 0.5, 0.1); // s_xlinkbox
         bendAngleSpinner = spinnerD(5.0, 89.0, 60.0, 5.0); // thresh_ext = cos(deg); fit-tuned default
         angleExtendSpinner = spinnerD(0.0, 89.0, 10.0, 5.0); // thresh_dang_aextend = cos(deg)
         // Distances/lengths/widths are in microns (full-res px when uncalibrated), converted to
         // analysed px at run time — so they're downsample-independent. µm defaults ≈ the old
         // analysed-px defaults at downsample 4 and ~0.5 µm/px.
-        linkDistSpinner = spinnerD(0.0, 120.0, 30.0, 1.0); // thresh_linkd
+        linkDistSpinner = spinnerD(0.0, 120.0, 2.6, 0.2); // thresh_linkd
         linkAngleSpinner = spinnerD(0.0, 89.0, 30.0, 5.0); // thresh_linka = -cos(deg)
         maxWidthSpinner = spinnerD(0.0, 120.0, 40.0, 1.0); // widMAX (0 = off)
         // Advanced parity knobs — pipeline defaults so adding them changes nothing until touched.
@@ -890,7 +894,8 @@ public final class FiberAnalysisDialog {
                         + "microns (full-resolution pixels on an uncalibrated image)"
                         + " — converted to analysis pixels at run time, so it stays fixed when you "
                         + "change the downsample. Larger merges nearby maxima into one seed; smaller "
-                        + "keeps them separate. Default 6 µm ≈ the pipeline default 3 px at downsample 4."));
+                        + "keeps them separate. Default 0.5 µm (3 px on an uncalibrated image): small boxes kept "
+                        + "neighboring fibers apart and followed the most hand-traced fibers in testing."));
         angleExtendSpinner.setTooltip(ttip(
                 "Angle-extend threshold (thresh_dang_aextend), in degrees — the largest turn a fiber "
                         + "end could take while being extended through a junction. NOTE: currently "
@@ -903,7 +908,9 @@ public final class FiberAnalysisDialog {
         linkDistSpinner.setTooltip(ttip(
                 "Largest gap (thresh_linkd) that can be bridged to join two fiber pieces into one, in "
                         + "microns (full-resolution pixels on an uncalibrated image)"
-                        + ". Raise to connect fragmented bundles; lower if separate fibers merge."));
+                        + ". Raise to connect fragmented bundles; lower if separate fibers merge. Default "
+                        + "2.6 µm (15 px on an uncalibrated image, CT-FIRE's default); long links let "
+                        + "FIRE jump between neighboring fibers."));
         linkAngleSpinner.setTooltip(ttip(
                 "How far from straight two pieces may bend and still be joined, in degrees (maps to "
                         + "thresh_linka). Raise to link curvier fibers across gaps; lower for near-straight "
@@ -2049,6 +2056,30 @@ public final class FiberAnalysisDialog {
 
     // ---- global intensity stats (native units) for consistent scaling + threshold ----
 
+    /**
+     * Non-blocking warning at the end of a run that some tiles failed and have no fibers.
+     *
+     * @param what which tiles, e.g. "3 of 40 tile(s)"
+     */
+    private void showFailedTilesWarning(String what) {
+        Alert a = new Alert(Alert.AlertType.WARNING);
+        if (dialogStage != null) {
+            a.initOwner(dialogStage);
+        }
+        a.initModality(Modality.NONE);
+        a.setTitle(TITLE + " - Warning");
+        a.setHeaderText("Some tiles failed and have no fibers");
+        Label body = new Label(what + " could not be traced at this threshold (too dense or too "
+                + "connected for FIRE, or FIRE crashed on them). Their area has no fibers.\n\n"
+                + "Raise the Background threshold, or turn on 'Allow adaptive thresholding in dense "
+                + "tiles' in Preferences > Fiber Tracing to let those tiles trace at a higher "
+                + "threshold instead (their results then differ from the other tiles).");
+        body.setWrapText(true);
+        body.setMaxWidth(520);
+        a.getDialogPane().setContent(body);
+        a.show();
+    }
+
     /** Read a whole-region sample of the channel and compute its stats. */
     private void computeStats(int channel) {
         try {
@@ -2979,6 +3010,7 @@ public final class FiberAnalysisDialog {
         // Images are pre-scaled to 0-255 with a GLOBAL reference, so the server must
         // NOT re-normalise per tile (that is what amplified noise in black borders).
         meta.addProperty("prescaled", true);
+        meta.addProperty("adaptive_dense", FiberSocketPreferences.adaptiveDenseTilesProperty().get());
         // Experimental grayscale ridge/vesselness pre-filter (server-side). Sends the
         // scales in ANALYSED px so they track the current downsample.
         if (ridgeCheck != null && ridgeCheck.isSelected()) {
@@ -3246,6 +3278,8 @@ public final class FiberAnalysisDialog {
                         : analyzeOneTile(channel, downsample, extra, status);
                 previewLog.line(diagnostics(res).trim());
                 lastFibers = res.fibers;
+                lastFailedTiles = res.failedTiles;
+                lastTileCount = res.tiles;
                 lastDownsample = downsample;
                 lastWasFull = wholeRegion;
                 lastSignature = settingsSignature();
@@ -4031,7 +4065,8 @@ public final class FiberAnalysisDialog {
                                 + (runServerLogFile != null
                                         ? "\nServer transcript: " + runServerLogFile : "")));
         new Thread(() -> {
-            int totalFibers = 0, imagesDone = 0;
+            int totalFibers = 0, imagesDone = 0, batchFailedTiles = 0;
+            List<String> batchFailedImages = new ArrayList<>();
             try {
                 setBusy(true, "Batch analysis running…");
                 // --- Pre-run target check (annotation modes): count matching area annotations per
@@ -4180,6 +4215,11 @@ public final class FiberAnalysisDialog {
                                         prog.detail(si, m);
                                         runLog.line(rTag + ": " + m);
                                     });
+                            if (res.failedTiles > 0) {
+                                batchFailedTiles += res.failedTiles;
+                                batchFailedImages.add(rTag + " (" + res.failedTiles + " tile(s))");
+                                runLog.line(rTag + ": WARNING " + res.failedTiles + " tile(s) failed");
+                            }
                             if (clearExisting) {
                                 removed += removeExistingFiberObjects(id.getHierarchy(), rx, ry, rw, rh);
                             }
@@ -4224,6 +4264,8 @@ public final class FiberAnalysisDialog {
                 prog.done(overall, tilesDone.get() + " / " + Math.max(totalTiles, tilesDone.get())
                         + " tiles");
                 final int fc = totalFibers, ic = imagesDone, n = entries.size();
+                final int bft = batchFailedTiles;
+                final String bfi = String.join(", ", batchFailedImages);
                 final boolean stopped = batchCancel.get();
                 runLog.line((stopped ? "BATCH STOPPED: " : "BATCH DONE: ") + ic + " / " + n
                         + " image(s), " + fc + " fiber(s) written");
@@ -4237,6 +4279,9 @@ public final class FiberAnalysisDialog {
                     Dialogs.showInfoNotification(TITLE, ic + " / " + n
                             + " image(s) processed, " + fc + " fibers written. Use 'Reload data' to "
                             + "refresh the open image if it was one of them.");
+                    if (bft > 0) {
+                        showFailedTilesWarning(bft + " tile(s) in: " + bfi);
+                    }
                 });
             } catch (Exception ex) {
                 if (ex instanceof FiberSocketClient.FireNotInstalledException) {
@@ -5387,7 +5432,7 @@ public final class FiberAnalysisDialog {
         }
         if (o.containsKey("s_xlinkbox")) {
             double xlinkBoxUserUnit = fromAnalysedPx(o.get("s_xlinkbox"), downsampleSpinner.getValue());
-            setSpinnerValue(xlinkBoxSpinner, round1(clampD(xlinkBoxUserUnit, 0.5, 50.0)));
+            setSpinnerValue(xlinkBoxSpinner, round1(clampD(xlinkBoxUserUnit, 0.1, 50.0)));
         }
         updateThresholdFeedback();
         redrawPreview();
@@ -7208,9 +7253,12 @@ public final class FiberAnalysisDialog {
             try {
                 final List<FiberSocketClient.Fiber> fibers;
                 final double d;
+                final int failedTiles, tileCount;
                 if (canReuse) {
                     fibers = lastFibers;
                     d = lastDownsample;
+                    failedTiles = lastFailedTiles;
+                    tileCount = lastTileCount;
                 } else {
                     if (!guardHeavyRun(channel, downsample, "Apply to chosen area", true)) {
                         runLog.close();
@@ -7223,6 +7271,8 @@ public final class FiberAnalysisDialog {
                             channel, downsample, tacs, boundary, extra, statusLog, liveSink);
                     fibers = res.fibers;
                     d = downsample;
+                    failedTiles = res.failedTiles;
+                    tileCount = res.tiles;
                 }
                 Platform.runLater(() -> {
                     // Drop the transient live-preview overlay; the cleaned-up final set below
@@ -7289,6 +7339,11 @@ public final class FiberAnalysisDialog {
                     }
                     setBusy(false, msg);
                     Dialogs.showInfoNotification(TITLE, msg);
+                    if (failedTiles > 0) {
+                        runLog.line("WARNING: " + failedTiles + " of " + tileCount + " tile(s) failed.");
+                        showFailedTilesWarning(failedTiles + " of " + Math.max(tileCount, failedTiles)
+                                + " tile(s)");
+                    }
                     // Keep the window open. If we retargeted to a new region, refresh the
                     // preview so the dialog reflects the region just committed.
                     if (regionChanged) {

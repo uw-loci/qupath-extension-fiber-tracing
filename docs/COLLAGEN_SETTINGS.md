@@ -52,7 +52,7 @@ image"** always does the full tiled run.
 | **Preview scope** | — | One tile (fast) | `One tile` traces just one tile for fast tuning — **double-click the fiber preview** to choose which tile (yellow box). `Whole region` traces all tiles + stitch + TACS (slower). |
 | **Seed spacing** | `thresh_LMPdist` | 16 µm | Minimum distance between fiber **start-points**. Larger → fewer, more spread-out fibers and less memory; smaller → denser detection. (Sets spacing, not the seed strength.) |
 | **Seed sensitivity** | `thresh_LMP` | 0.2 | How easily a point becomes a start-point. **Lower** accepts weaker spots → **more** seeds → more fibers; raise to seed only the brightest cores. |
-| **Cross-link search box** | `s_xlinkbox` | 6 µm | Search-box radius for finding nucleation points / cross-links. Larger merges nearby maxima into one seed; smaller keeps them separate. |
+| **Cross-link search box** | `s_xlinkbox` | 0.5 µm (3 px uncalibrated) | Search-box radius for finding nucleation points / cross-links. Larger merges nearby maxima into one seed; smaller keeps them separate. Small boxes followed the most hand-traced fibers in testing (before 0.3.2 the default was 6 µm). |
 | **Max bend angle** | `thresh_ext` | 70° | Largest turn the tracer may make **at each step**. **Raise to follow curvier/wavier collagen**; lower to keep only straighter fibers. *The most important knob for tortuous collagen.* |
 | **Angle-extend threshold** | `thresh_dang_aextend` | 10° | Largest turn a fiber **end** may take while still being extended through a junction. |
 | **Max link angle** | `thresh_linka` | 30° | How far two fiber ends may differ in direction and still be **joined** into one fiber. Raise to link curvier fibers across gaps; lower for near-straight joins. Pairs with **Link distance**. |
@@ -92,7 +92,7 @@ receives, at the current **Downsample**.
 | Setting | Param | Default | What it does |
 |---|---|---|---|
 | **Distance smoothing** | `sigma_d` | 0.3 | Extra smoothing of the internal distance map before seeds are placed. Raise (0.5–2) on noisy/faint collagen to merge broken ridges. The companion to **Smoothing**. |
-| **Link distance** | `thresh_linkd` | 30 µm | Largest gap that can be bridged to join two fiber pieces. Raise to connect fragmented bundles; lower if separate fibers merge. |
+| **Link distance** | `thresh_linkd` | 2.6 µm (15 px uncalibrated) | Largest gap that can be bridged to join two fiber pieces. Raise to connect fragmented bundles; lower if separate fibers merge. 15 px is CT-FIRE's default; long links let FIRE jump between neighboring fibers (before 0.3.2 the default was 30 µm). |
 | **Max fiber width** | `widMAX` | 40 µm | Drops detected fibers **wider** than this — rejects thick blob/vessel detections. Lower if wide artefacts slip through; set high (or max) to keep all. **0 disables it.** (Applied server-side after tracing.) |
 | **Nucleation threshold** | `thresh_Dxlink` | 1.0 | How strong a distance-map peak must be to seed a cross-link. (CT-FIRE GUI ships 1.5.) |
 | **Direction decay** | `lam_dirdecay` | 0.5 | How strongly the tracer keeps its current heading vs. following the local ridge (0–1). Higher tracks persistent curves; lower reacts to sharp bends. |
@@ -146,3 +146,10 @@ trace its fibres, and **Save measurements…** to append a TSV row so you can co
 | Dense network, too many short overlaps | Raise **Seed spacing**; raise **FIRE min length**. |
 | Keep only long straight fibers | Raise **Min fiber length**; lower **Max bend angle** (→ 60°) and **Max link angle** (→ 10°). |
 | Thick vessels detected as fibers | Lower **Max fiber width**. |
+
+## QuPath Preferences (Preferences > Fiber Tracing)
+
+| Preference | Default | What it does |
+|---|---|---|
+| **Allow adaptive thresholding in dense tiles** | off | Off: a tile that FIRE cannot trace at your threshold (too dense, one huge connected network of collagen, or FIRE crashed on it) fails, has no fibers, and a warning at the end of the run lists it. On: the server raises the threshold for that tile until it traces, so the tile gets fibers, but at a different threshold from the rest of the image. Flow and Centerline are not affected. |
+

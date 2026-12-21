@@ -222,6 +222,11 @@ A complete walkthrough of every control is in
     restart the server and re-run the self-test. (Manual equivalent, in the MSYS2 UCRT64 shell:
     `./build_backend.sh` then `./setup_fire_server.sh`.) Note that *Ping fiber server* cannot catch
     this — it only checks that the backend *loaded*, not that it *traces*.
+- **"Some tiles failed and have no fibers"** (a warning at the end of a run) — FIRE could not trace
+  those tiles at your Background threshold: their collagen formed one huge connected network, or
+  FIRE crashed on them. Raise the Background threshold, or turn on **Allow adaptive thresholding in
+  dense tiles** in Preferences > Fiber Tracing to let those tiles trace at a higher threshold (their
+  fibers are then traced at a different threshold from the rest of the image).
 - **First run seems stuck** — it isn't; the one-time setup downloads several hundred MB and builds
   the FIRE engine (~5–15 min). Leave the window open until the "listening" line appears.
 - **"Could not reach fiber server"** — the server window isn't running, or is still loading (the

@@ -626,6 +626,45 @@ def s_large_postprocess(q):
     return fp, fails
 
 
+WINDOWS = '''return fx { javafx.stage.Window.windows.findAll { it instanceof javafx.stage.Stage && it.showing }
+    .collect { it.title ?: "" }.join("\\n") }'''
+ADAPTIVE = '''def P = qupath.ext.fibertracing.FiberSocketPreferences
+try { P.adaptiveDenseTilesProperty().set(%s) } catch (MissingMethodException ex) { return "missing" }
+return "ok"'''
+
+
+def s_dense_tiles_fail_unless_adaptive(q):
+    """FIRE tiles it cannot trace at the user's threshold fail and are reported, unless adaptive thresholding is allowed."""
+    reset_hierarchy(q, rects=[(4000, 2500, 1600, 1600)])
+    open_dialog(q)
+    fails, fp = [], {}
+    try:
+        # A connected-web cap far below any tile's skeleton makes every FIRE tile "too connected".
+        set_controls(q, BASE + FIRE + [("set", "Connected-web cap (skel px)", 1000)])
+        if q.groovy(ADAPTIVE % "false")[0] == "missing":
+            fails.append("no 'Allow adaptive thresholding in dense tiles' preference")
+        apply_dialog(q)
+        fp["off"] = fingerprint(q)["n"]
+        warned = [t for t in q.groovy(WINDOWS)[0].split("\n") if t == DIALOG + " - Warning"]
+        if fp["off"] != 0:
+            fails.append(f"adaptive OFF: {fp['off']} fibers traced; every tile should have failed")
+        if not warned:
+            fails.append("adaptive OFF: no end-of-run warning about failed tiles")
+        for t in warned:
+            q.call("qupath_close", window=t)
+        if q.groovy(ADAPTIVE % "true")[0] == "ok":
+            apply_dialog(q)
+            fp["on"] = fingerprint(q)["n"]
+            if fp["on"] == 0:
+                fails.append("adaptive ON: no fibers; tiles should trace at a raised threshold")
+            if any(t == DIALOG + " - Warning" for t in q.groovy(WINDOWS)[0].split("\n")):
+                fails.append("adaptive ON: a failed-tiles warning appeared")
+    finally:
+        q.groovy(ADAPTIVE % "false")
+        set_controls(q, [("set", "Connected-web cap (skel px)", 200000)])
+    return fp, fails
+
+
 DEBRIS = (100, 100, 113, 113)   # x, y, w, h of the bright patch pasted into the test region
 DEBRIS_MARGIN = 60              # fibers within this many px of the patch may legitimately change
 
@@ -701,6 +740,7 @@ SCENARIOS = {
     "batch_skips_other_unit": s_batch_skips_other_unit,
     "large_postprocess": s_large_postprocess,
     "debris_does_not_rescale": s_debris_does_not_rescale,
+    "dense_tiles_fail_unless_adaptive": s_dense_tiles_fail_unless_adaptive,
 }
 
 

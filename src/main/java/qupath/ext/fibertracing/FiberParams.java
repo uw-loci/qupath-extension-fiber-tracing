@@ -42,6 +42,8 @@ public final class FiberParams {
     public double thresholdNative;
     /** Saved white point of the fixed 8-bit range (native units); 0 = 5 x threshold. */
     public double whitePointNative;
+    /** Let the server raise the threshold on dense or crashed tiles (else they fail). */
+    public boolean adaptiveDenseTiles;
     /** Tracer sent to the server: "fire", "flow" or "centerline". */
     public String tracer = "fire";
     /** Flow tracer: minimum spacing between parallel fibers, in the image's unit. */
@@ -82,6 +84,7 @@ public final class FiberParams {
         this.whitePointNative = o.whitePointNative;
         this.fiberMode = o.fiberMode;
         this.tracer = o.tracer;
+        this.adaptiveDenseTiles = o.adaptiveDenseTiles;
         this.flowParallelUserUnit = o.flowParallelUserUnit;
         this.smoothingSigmaAnalysedPx = o.smoothingSigmaAnalysedPx;
         this.distSmoothingSigmaAnalysedPx = o.distSmoothingSigmaAnalysedPx;
@@ -124,6 +127,7 @@ public final class FiberParams {
         p.whitePointNative = FiberSocketPreferences.whitePointProperty().get();
         p.fiberMode = FiberSocketPreferences.getFiberMode() == 1 ? 1 : 2;
         p.tracer = tracerKey(FiberSocketPreferences.tracerProperty().get());
+        p.adaptiveDenseTiles = FiberSocketPreferences.adaptiveDenseTilesProperty().get();
         p.flowParallelUserUnit = FiberSocketPreferences.flowParallelProperty().forUnit(calibrated).get();
         p.smoothingSigmaAnalysedPx = FiberSocketPreferences.smoothingProperty().get();
         p.distSmoothingSigmaAnalysedPx = FiberSocketPreferences.distSmoothingProperty().get();
@@ -351,6 +355,7 @@ public final class FiberParams {
         meta.addProperty("has_mask", false);
         meta.addProperty("distance_threshold", tacsZoneAnalysedPx);
         meta.addProperty("prescaled", true);
+        meta.addProperty("adaptive_dense", adaptiveDenseTiles);
         if (!"fire".equals(tracer)) {
             meta.addProperty("tracer", tracer);
         }

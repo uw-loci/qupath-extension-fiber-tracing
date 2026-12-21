@@ -155,6 +155,12 @@ public final class FiberTracing {
                     hierarchy.addObjects(objects);
                 }
                 total += objects.size();
+                if (res.failedTiles > 0) {
+                    logger.warn("Fiber Tracing: {} of {} tile(s) in region ({},{}) {}x{} failed (too dense or too "
+                            + "connected to trace at this threshold) and have no fibers. Raise the Background "
+                            + "threshold, or allow adaptive thresholding in Preferences > Fiber Tracing.",
+                            res.failedTiles, res.tiles, rx, ry, rw, rh);
+                }
                 logger.info("Fiber Tracing: region ({},{}) {}x{} -> {} {}", rx, ry, rw, rh, objects.size(),
                         p.createDetections ? "detections" : "annotations");
             }

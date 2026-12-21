@@ -2788,6 +2788,9 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # same lever the retry uses) until it drops under the cap. Tiles below the cap
     # are untouched, so normal images are unaffected.
     DENSITY_CAP = _cfg(meta, "density_cap", "FIBER_TRACING_DENSITY_CAP", 0.35)
+    # "Allow adaptive thresholding in dense tiles" (Preferences > Fiber Tracing). Off: a tile FIRE
+    # cannot trace at the user's threshold fails and is reported; on: its threshold is raised.
+    adaptive = bool(meta.get("adaptive_dense", (meta.get("overrides") or {}).get("adaptive_dense", False)))
     guard_frac = frac_above
     guarded = False
     dense = (not raw_mode) and (not use_centerline) and (not use_flow) and frac_above > DENSITY_CAP
@@ -2796,9 +2799,15 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
         # Keep the user's threshold (it is the same for every tile) and just say so.
         logger.warning(
             "Dense tile: %.1f%% of pixels are above the threshold (density cap %.0f%%) on a %dx%d "
-            "tile. Tracing at your threshold anyway (FIRE is crash-isolated); if it fails, the tile "
-            "is retried at a higher threshold. A higher Background threshold traces cleaner.",
+            "tile. Tracing at your threshold anyway (FIRE is crash-isolated); if FIRE crashes, the tile "
+            "fails (or, with adaptive thresholding allowed, is retried at a higher threshold).",
             frac_above * 100.0, DENSITY_CAP * 100.0, imn.shape[1], imn.shape[0])
+    if dense and (not _USE_WORKER) and not adaptive:
+        # In-process FIRE can take the whole server down on a tile this dense, so do not trace it.
+        raise FireWorkerCrash(
+            "Tile too dense for in-process FIRE: %.1f%% of pixels above the threshold (cap %.0f%%). "
+            "Not traced. Raise the Background threshold, or allow adaptive thresholding in dense tiles "
+            "(Preferences > Fiber Tracing)." % (frac_above * 100.0, DENSITY_CAP * 100.0))
     while dense and (not _USE_WORKER) and guard_frac > DENSITY_CAP and thr_used < 254.0:
         thr_used = min(254.0, thr_used * 1.4 + 5.0)
         guard_frac = float(np.count_nonzero(imn > thr_used)) / max(1, imn.size)
@@ -2840,6 +2849,12 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
         except Exception as exc:  # noqa: BLE001 - never let the guard itself fail a tile
             logger.debug("giant-web guard skipped (%s)", exc)
             web_px = 0
+        if web_px > WEB_CAP and not adaptive:
+            raise FireWorkerCrash(
+                "FIRE cannot trace this tile at your threshold: its collagen is one connected network "
+                "of %d skeleton px (cap %d), which runs until the timeout and returns nothing. Not "
+                "traced. Raise the Background threshold, or allow adaptive thresholding in dense tiles "
+                "(Preferences > Fiber Tracing). %s" % (web_px, int(WEB_CAP), _WEB_HINT))
         if web_px > WEB_CAP:
             web_before, thr_before = web_px, thr_used
             for _ in range(6):  # each probe costs ~0.5 s; bound the cost
@@ -2905,6 +2920,12 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
                 logger.debug("RAW-mode tile failure traceback:\n%s", traceback.format_exc())
                 fibers = []
                 break
+            if _is_recoverable_dense(exc) and not adaptive:
+                cause = "crashed (segfault)" if isinstance(exc, FireWorkerCrash) else "ran out of memory"
+                raise FireWorkerCrash(
+                    "FIRE %s on this tile (%.1f%% of pixels above the threshold). Not retried at a "
+                    "higher threshold. Raise the Background threshold, or allow adaptive thresholding "
+                    "in dense tiles (Preferences > Fiber Tracing)." % (cause, frac_above * 100.0)) from exc
             if _is_recoverable_dense(exc) and attempt < max_attempts - 1:
                 # Both a bad_alloc and a hard worker crash are driven by junction
                 # DENSITY (an O(sum D^2) C++ structure on a few very high-degree
