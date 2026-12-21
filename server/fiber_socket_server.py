@@ -2182,47 +2182,39 @@ def _ridge_enhance(imn: np.ndarray, meta: dict):
         if method == "sato":
             resp = sato(src, sigmas=sigmas, black_ridges=False)
         else:
+            # gamma fixed (skimage's former default): its automatic value is half the TILE's
+            # largest Hessian norm, which would make the map depend on each tile's brightest ridge.
             kw = {"sigmas": sigmas, "black_ridges": False,
-                  "beta": float(_rg("ridge_beta", 0.5) or 0.5)}
-            if _rg("ridge_gamma") is not None:
-                kw["gamma"] = float(_rg("ridge_gamma"))
+                  "beta": float(_rg("ridge_beta", 0.5) or 0.5),
+                  "gamma": float(_rg("ridge_gamma", RIDGE_GAMMA) or RIDGE_GAMMA)}
             resp = frangi(src, **kw)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Ridge filter failed (%s); tracing raw intensity instead.", exc)
         return imn, False
 
     resp = np.nan_to_num(resp, nan=0.0, posinf=0.0, neginf=0.0)
-    mx = float(resp.max())
-    if mx <= 0.0:
-        logger.warning("Ridge filter produced an empty response; tracing raw intensity.")
-        return imn, False
-    out = np.ascontiguousarray(resp * (255.0 / mx), dtype=np.float32)
+    ref = float(_rg("ridge_ref", RIDGE_REF) or RIDGE_REF)
+    out = np.ascontiguousarray(np.clip(resp * (255.0 / ref), 0.0, 255.0), dtype=np.float32)
     logger.info(
-        "Ridge filter ON (%s, sigmas=%s): replaced intensity with a fiberness map "
-        "(max response %.4g). NOTE: re-tune the Background threshold for ridge mode.",
-        method, sigmas, mx)
+        "Ridge filter ON (%s, sigmas=%s): replaced intensity with a fiberness map on a fixed "
+        "scale (response %.3g = 255; tile max %.4g).", method, sigmas, ref, float(resp.max()))
     return out, True
 
 
-def _ridge_threshold(fiberness: np.ndarray) -> int:
-    """Pick a FIRE ``thresh_im2`` for a 0-255 fibre-ness map (ridge mode).
+# Ridge mode uses fixed numbers so every tile is judged the same way (calibrated 2026-12-21 on five
+# clean LC-PolScope/PPM tiles at the default fixed range, sigmas 1-4): a Frangi response of RIDGE_REF
+# maps to 255, and RIDGE_THRESH (the median 60th percentile of the positive response, on that scale)
+# is the threshold. Before, both came from each tile (its max and its own percentile).
+RIDGE_REF = float(os.environ.get("FIBER_TRACING_RIDGE_REF", "0.25") or 0.25)
+RIDGE_GAMMA = float(os.environ.get("FIBER_TRACING_RIDGE_GAMMA", "15") or 15)
+RIDGE_THRESH = float(os.environ.get("FIBER_TRACING_RIDGE_THRESH", "10") or 10)
 
-    A PERCENTILE of the positive response, not Otsu. Otsu assumes the data is bimodal and splits
-    two peaks; a fibre-ness map is not bimodal -- it is a long tail of weak responses with no second
-    mode -- so Otsu lands far too high and keeps only the strongest ridges. Measured on a thick
-    band: Otsu chose 74 and traced 32 fibres, while the 60th percentile chose 19 and traced 98 over
-    four times the length. (That percentile was already this function's fallback; it was simply
-    never reached.) Computed on the positive response only, since the map is mostly exact zeros.
 
-    Clamped to a sane band so a degenerate map can't send it to 0 (everything passes -> density
-    blow-up) or 255 (nothing passes -> 0 fibres). The proactive density guard still runs afterwards,
-    so this only needs to be in the right ballpark.
-    """
-    pos = fiberness[fiberness > 0]
-    if pos.size < 16:
-        return 8
-    t = float(np.percentile(pos, _cfg({}, "ridge_pct", "FIBER_TRACING_RIDGE_PCT", 60.0)))
-    return int(min(200, max(4, round(t))))
+def _ridge_threshold(meta: dict) -> int:
+    """Fixed FIRE ``thresh_im2`` for the 0-255 fiberness map (meta 'ridge_thresh' overrides)."""
+    ov = meta.get("overrides") or {}
+    v = meta.get("ridge_thresh", ov.get("ridge_thresh", RIDGE_THRESH))
+    return int(min(254, max(1, round(float(v)))))
 
 
 
@@ -2232,6 +2224,14 @@ def _ridge_threshold(fiberness: np.ndarray) -> int:
 # FIRE's distance transform is equally blind -- but the fibre direction is still there in the
 # intensity striations. Scored against hand-drawn ground truth this beat the centreline tracer on
 # BOTH recall (61.1% vs 53.7%) and precision (54.1% vs 50.7%).
+
+# Ridge strength that maps to full confidence in the Flow tracer. A fixed number, not the tile's own
+# percentile: the client sends every tile on one fixed 8-bit range (0 = black, the White point =
+# 255), so the same ridge gives the same confidence in every image and a bright speck of debris in
+# one tile cannot lower the confidence of the collagen around it. Calibrated 2026-12-21 as the median
+# of the 99.5th percentile on five clean tiles (LC-PolScope and PPM, threshold at 8-bit 51): 35-64.
+FLOW_RIDGE_REF = float(os.environ.get("FIBER_TRACING_FLOW_RIDGE_REF", "45") or 45)
+
 
 def _flow_orientation(image, sigmas=(2.0, 4.0, 8.0)):
     """Per-pixel fibre direction + confidence, from the HESSIAN (a ridge detector).
@@ -2267,8 +2267,7 @@ def _flow_orientation(image, sigmas=(2.0, 4.0, 8.0)):
             m = ridgeness > best_r
             best_r = np.where(m, ridgeness, best_r)
             best_t = np.where(m, theta, best_t)
-    hi = np.percentile(best_r, 99.5) or 1.0
-    return best_t, np.clip(best_r / hi, 0, 1)
+    return best_t, np.clip(best_r / FLOW_RIDGE_REF, 0, 1)
 
 
 def _flow_sample(a, x, y):
@@ -2677,15 +2676,13 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # line-like structure instead of brightness. No-op unless meta['ridge_enable'].
     imn, ridge_applied = (imn, False) if raw_mode else _ridge_enhance(imn, meta)
     if ridge_applied:
-        # The client's thresh_im2 is tuned for RAW intensity and is floored high (~155) so bright
-        # collagen keeps its gradient. That floor is meaningless on a fibre-ness map (its energy
-        # sits low), so at 155 nothing survives -> 0 fibres. Pick a data-driven threshold from the
-        # map itself (Otsu, separating ridges from background), overriding whatever the client sent.
+        # The client's thresh_im2 is for raw intensity; the fiberness map has its own fixed scale,
+        # so it gets its own fixed threshold (the same for every tile).
         old_thr = fire_p.get("thresh_im2")
-        new_thr = _ridge_threshold(imn)
+        new_thr = _ridge_threshold(meta)
         fire_p = dict(fire_p)
         fire_p["thresh_im2"] = new_thr
-        logger.info("Ridge mode: overrode thresh_im2 %s -> %d (Otsu on the fiber-ness map).",
+        logger.info("Ridge mode: thresh_im2 %s -> %d (fixed threshold for the fiber-ness map).",
                     old_thr, new_thr)
     # EXCLUSION MASK ("don't trace here"). Validate the shape once, here, so every use below can
     # trust it. RAW mode is a promise of an unmanipulated plain-Python run, so the mask is ignored
@@ -2793,7 +2790,16 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     DENSITY_CAP = _cfg(meta, "density_cap", "FIBER_TRACING_DENSITY_CAP", 0.35)
     guard_frac = frac_above
     guarded = False
-    while (not raw_mode) and (not use_centerline) and (not use_flow) and guard_frac > DENSITY_CAP and thr_used < 254.0:
+    dense = (not raw_mode) and (not use_centerline) and (not use_flow) and frac_above > DENSITY_CAP
+    if dense and _USE_WORKER:
+        # FIRE runs in an isolated worker, so a crash costs this tile a retry, not the server.
+        # Keep the user's threshold (it is the same for every tile) and just say so.
+        logger.warning(
+            "Dense tile: %.1f%% of pixels are above the threshold (density cap %.0f%%) on a %dx%d "
+            "tile. Tracing at your threshold anyway (FIRE is crash-isolated); if it fails, the tile "
+            "is retried at a higher threshold. A higher Background threshold traces cleaner.",
+            frac_above * 100.0, DENSITY_CAP * 100.0, imn.shape[1], imn.shape[0])
+    while dense and (not _USE_WORKER) and guard_frac > DENSITY_CAP and thr_used < 254.0:
         thr_used = min(254.0, thr_used * 1.4 + 5.0)
         guard_frac = float(np.count_nonzero(imn > thr_used)) / max(1, imn.size)
         guarded = True

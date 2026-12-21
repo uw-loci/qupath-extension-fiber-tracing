@@ -196,7 +196,7 @@ public final class FiberEngine {
 
     private static FiberSocketClient.AnalyzeResponse detectTile(FiberSocketClient client,
             ImageServer<BufferedImage> server, Tile tile, int tileIdx, int channel, double d,
-            String detMeta, String[] backendOut, double normLoNative, double serverNormHiNative, ROI restrictRoi)
+            String detMeta, String[] backendOut, double whitePointNative, ROI restrictRoi)
             throws Exception {
         RegionRequest req = RegionRequest.createInstance(
                 server.getPath(), d, tile.fullX, tile.fullY, tile.fullW, tile.fullH);
@@ -204,7 +204,7 @@ public final class FiberEngine {
         if (region == null) {
             throw new RuntimeException("server.readRegion returned null for a tile");
         }
-        BufferedImage gray = ChannelExtractor.toGray(region, channel, normLoNative, serverNormHiNative);
+        BufferedImage gray = ChannelExtractor.toGray(region, channel, 0.0, whitePointNative);
         if (restrictRoi != null) {
             BufferedImage roiMask = MaskRasterizer.rasterise(
                     restrictRoi, tile.fullX, tile.fullY, d, gray.getWidth(), gray.getHeight());
@@ -232,77 +232,6 @@ public final class FiberEngine {
         return resp;
     }
 
-    // --- Per-region normalization (verbatim from FiberAnalysisDialog.computeStats) ----------------
-
-    private static double percentile(double[] sorted, double q) {
-        if (sorted.length == 0) {
-            return 0;
-        }
-        int i = (int) Math.round(q * (sorted.length - 1));
-        return sorted[Math.max(0, Math.min(sorted.length - 1, i))];
-    }
-
-    /** ~2.56 MP: below this a region is sampled at the selected downsample (matches the dialog). */
-    private static final long PREVIEW_FAITHFUL_MAX_PX = 2_560_000L;
-
-    /** {normLoNative, normHiNative} for a region; see {@link #computeRegionNorm(ImageServer, int, int, int, int, int, double, double)}. */
-    public static double[] computeRegionNorm(ImageServer<BufferedImage> server, int channel,
-            int rx, int ry, int rw, int rh, double d) throws Exception {
-        double[] n = computeRegionNorm(server, channel, rx, ry, rw, rh, d, Double.NaN);
-        return new double[] {n[0], n[1]};
-    }
-
-    /**
-     * {normLoNative, normHiNative, collagenLevelNative} for a region, sampled exactly as
-     * {@code FiberAnalysisDialog.computeStats} samples it: the whole region at the analysis
-     * downsample when it fits a faithful preview, else a central ~1600 analysed-px patch at that
-     * downsample (coarsening the whole region instead averages thin bright collagen into the dark
-     * around it and pulls the white point down). normLoNative is the minimum, normHiNative the 99.5th
-     * percentile, and collagenLevelNative the 99.9th percentile of the pixels above {@code threshold}
-     * (0 when it is NaN or too few pixels are above it), which the white point must cover.
-     */
-    public static double[] computeRegionNorm(ImageServer<BufferedImage> server, int channel,
-            int rx, int ry, int rw, int rh, double d, double thresholdNative) throws Exception {
-        long analysedPx = (long) Math.ceil(rw / d) * (long) Math.ceil(rh / d);
-        int statDown = Math.max(1, (int) Math.ceil(d));
-        int srx = rx, sry = ry, srw = rw, srh = rh;
-        if (analysedPx > PREVIEW_FAITHFUL_MAX_PX) {
-            int patchFull = Math.max(1, (int) Math.round(1600.0 * d));
-            srw = Math.min(rw, patchFull);
-            srh = Math.min(rh, patchFull);
-            srx = rx + (rw - srw) / 2;
-            sry = ry + (rh - srh) / 2;
-        }
-        RegionRequest req = RegionRequest.createInstance(server.getPath(), statDown, srx, sry, srw, srh);
-        BufferedImage cr = server.readRegion(req);
-        if (cr == null) {
-            return new double[] {0, 255, 0};
-        }
-        double[] s = ChannelExtractor.channelSamples(cr, channel);
-        double[] f = java.util.Arrays.stream(s).filter(Double::isFinite).toArray();
-        if (f.length == 0) {
-            return new double[] {0, 255, 0};
-        }
-        double[] sorted = f.clone();
-        java.util.Arrays.sort(sorted);
-        double normLoNative = sorted[0];
-        double statMaxNative = sorted[sorted.length - 1];
-        double normHiNative = percentile(sorted, 0.995);
-        if (normHiNative <= normLoNative) {
-            normHiNative = statMaxNative > normLoNative ? statMaxNative : normLoNative + 1.0;
-        }
-        return new double[] {normLoNative, normHiNative, brightCollagenLevelNative(sorted, thresholdNative)};
-    }
-
-    /** 99.9th percentile of the samples above {@code threshold}; 0 when there are too few (dialog rule). */
-    static double brightCollagenLevelNative(double[] sorted, double thresholdNative) {
-        if (Double.isNaN(thresholdNative) || sorted.length < 64) {
-            return 0.0;
-        }
-        double[] above = java.util.Arrays.stream(sorted).filter(v -> v > thresholdNative).toArray();
-        return above.length < 32 ? 0.0 : percentile(above, 0.999);
-    }
-
     // --- The detection loop (verbatim core of FiberAnalysisDialog.analyzeFull) --------------------
 
     /**
@@ -312,27 +241,19 @@ public final class FiberEngine {
      */
     public static AnalyzeResult analyzeRegion(String host, int port,
             ImageServer<BufferedImage> server, int channel, int rx, int ry, int rw, int rh,
-            FiberParams p, boolean calibrated, double pixelSizeMicrons, double normLoNative, double normHiNative,
+            FiberParams p, boolean calibrated, double pixelSizeMicrons,
             ROI restrictRoi, Consumer<String> log) throws Exception {
-        return analyzeRegion(host, port, server, channel, rx, ry, rw, rh, p, calibrated,
-                pixelSizeMicrons, normLoNative, normHiNative, 0.0, restrictRoi, log);
-    }
-
-    /** As above, with the region's bright-collagen level from {@link #computeRegionNorm} (index 2). */
-    public static AnalyzeResult analyzeRegion(String host, int port,
-            ImageServer<BufferedImage> server, int channel, int rx, int ry, int rw, int rh,
-            FiberParams p, boolean calibrated, double pixelSizeMicrons, double normLoNative, double normHiNative,
-            double collagenLevelNative, ROI restrictRoi, Consumer<String> log) throws Exception {
         double d = p.downsample;
         int rwA = (int) Math.ceil(rw / d);
         int rhA = (int) Math.ceil(rh / d);
         List<Tile> tiles = computeTiles(rx, ry, rwA, rhA, server.getWidth(), server.getHeight(), d);
-        String detMeta = p.buildDetectMeta(rx, ry, rw, rh, d, calibrated, pixelSizeMicrons,
-                normLoNative, normHiNative, collagenLevelNative, null, null);
-        double serverNormHiNative = p.whitePoint(normLoNative, normHiNative, collagenLevelNative);
+        String detMeta = p.buildDetectMeta(rx, ry, rw, rh, d, calibrated, pixelSizeMicrons, null, null);
+        double whitePointNative = p.whitePoint();
         logProgress(log, String.format(
-                "TME-Quant: region %dx%d @(%d,%d) downsample=%s -> %d analyzed px -> %d tile(s)",
-                rw, rh, rx, ry, trim(d), rwA * rhA, tiles.size()));
+                "Fiber Tracing: region %dx%d @(%d,%d) downsample=%s -> %d analyzed px -> %d tile(s); "
+                        + "fixed range 0-%s, threshold %s -> 8-bit %d",
+                rw, rh, rx, ry, trim(d), rwA * rhA, tiles.size(), trim(whitePointNative),
+                trim(p.thresholdNative), FiberParams.threshIm2(p.thresholdNative, whitePointNative)));
 
         FiberSocketClient client = new FiberSocketClient(host, port);
         String[] backend = {"real"};
@@ -353,7 +274,7 @@ public final class FiberEngine {
             FiberSocketClient.AnalyzeResponse resp;
             try {
                 resp = detectTile(client, server, tl, t, channel, d, detMeta, backend,
-                        normLoNative, serverNormHiNative, restrictRoi);
+                        whitePointNative, restrictRoi);
             } catch (FiberSocketClient.FireNotInstalledException ex) {
                 throw ex;
             } catch (Exception ex) {

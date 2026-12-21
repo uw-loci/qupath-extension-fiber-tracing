@@ -15,11 +15,11 @@ The image is opened from its FILE, not from the project, and the annotations are
 that scratch image, so the project is only read, never saved.
 
     python3 gt_score.py --project /mnt/g/MH_FNA/project.qpproj --entry 258 \\
-        --image /mnt/g/MH_FNA/SlideImages/<file>.ome.tif --thresh-im2 77
+        --image /mnt/g/MH_FNA/SlideImages/<file>.ome.tif --threshold 7412
 
-Each parameter set in SETS is a dict of preference values plus optional FIRE extras (JSON). The
-threshold is found by bisection: the native value that maps to --thresh-im2 on --norm-region,
-which is how the original run was normalised.
+Each parameter set in SETS names a tracer plus optional FIRE extras (JSON). The Background
+threshold is given in the image's native units; the White point is the default (5 x threshold),
+the same fixed range the extension uses for every image since 0.3.1.
 """
 import argparse
 import base64
@@ -33,12 +33,10 @@ import regress as R  # noqa: E402
 
 # Old (before 0.2.4) values of the four FIRE internals, as the client sent them at downsample 1 on
 # a 0.1725 um/px image: 6 um, 30 um, 10 um and 30 um converted to px.
-PX_UM = 0.1725
-OLD_EXTRAS = {"s_fiberdir": round(6 / PX_UM), "thresh_flen": 30 / PX_UM,
-              "s_maxspace": 10 / PX_UM, "thresh_dang_L": 30 / PX_UM}
 SETS = {
-    "0.2.4 (FIRE units)": {"extra": {}},
-    "0.2.3 (um-converted)": {"extra": OLD_EXTRAS},
+    "FIRE": {"tracer": "FIRE (seed & extend)", "extra": {}},
+    "Flow": {"tracer": "Flow (orientation field)", "extra": {}},
+    "Centerline": {"tracer": "Centerline (medial axis)", "extra": {}},
 }
 
 GROOVY_SETUP = r'''
@@ -65,24 +63,11 @@ return groovy.json.JsonOutput.toJson([box: [r.getBoundsX(), r.getBoundsY(), r.ge
     gt: gt, px_um: srv.getPixelCalibration().getAveragedPixelSizeMicrons()])
 '''
 
-GROOVY_THRESHOLD = r'''
-import qupath.ext.fibertracing.FiberEngine
-import qupath.ext.fibertracing.FiberParams
-def srv = qupath.getImageData().getServer()
-def target = %(target)d
-def (rx, ry, rw, rh) = [%(nx)d, %(ny)d, %(nw)d, %(nh)d]
-double lo = 0, hi = 65535
-def im2 = { double t ->
-    def n = FiberEngine.computeRegionNorm(srv, 0, rx, ry, rw, rh, %(down)s, t)
-    FiberParams.serverThreshIm2(t, n[0], n[1], n[2]) }
-40.times { double mid = (lo + hi) / 2; if (im2(mid) < target) lo = mid else hi = mid }
-return groovy.json.JsonOutput.toJson([threshold: Math.round(hi), thresh_im2: im2(Math.round(hi))])
-'''
-
 # The settings GROOVY_RUN changes, as JSON (unit-scoped ones for a calibrated image, as it uses).
 GROOVY_SAVE_PREFS = r'''
 import qupath.ext.fibertracing.FiberSocketPreferences as P
 return groovy.json.JsonOutput.toJson([threshold: P.getThreshold(), downsample: P.downsampleProperty().get(),
+    tracer: P.tracerProperty().get(), white: P.whitePointProperty().get(),
     minlen: P.minLengthProperty().forUnit(true).get(), seed: P.seedSpacingProperty().forUnit(true).get(),
     extra: P.extraParamsProperty().get()])
 '''
@@ -92,6 +77,8 @@ import qupath.ext.fibertracing.FiberSocketPreferences as P
 def s = new groovy.json.JsonSlurper().parseText(new String('%(saved_b64)s'.decodeBase64(), 'UTF-8'))
 P.setThreshold(s.threshold as double)
 P.downsampleProperty().set(s.downsample as double)
+P.tracerProperty().set(s.tracer ?: "")
+P.whitePointProperty().set((s.white ?: 0) as double)
 P.minLengthProperty().forUnit(true).set(s.minlen as double)
 P.seedSpacingProperty().forUnit(true).set(s.seed as double)
 P.extraParamsProperty().set(s.extra ?: "")
@@ -106,6 +93,8 @@ def d = qupath.getImageData()
 def h = d.getHierarchy()
 h.removeObjects(h.getDetectionObjects(), true)
 P.setThreshold(%(threshold)s)
+P.whitePointProperty().set(0.0)
+P.tracerProperty().set('%(tracer)s')
 P.downsampleProperty().set(1.0)
 P.minLengthProperty().forUnit(true).set(%(minlen)s)
 P.seedSpacingProperty().forUnit(true).set(%(seed)s)
@@ -211,10 +200,9 @@ def main():
     ap.add_argument("--project", required=True)
     ap.add_argument("--entry", required=True, help="project entry ID holding the traced lines")
     ap.add_argument("--image", required=True, help="the entry's image FILE (opened directly)")
-    ap.add_argument("--thresh-im2", type=int, default=77)
-    ap.add_argument("--norm-region", default="2080,32,91616,73152",
-                    help="x,y,w,h the original run was normalized on (full-res px)")
-    ap.add_argument("--norm-down", type=float, default=1.0)
+    ap.add_argument("--threshold", type=float, required=True,
+                    help="Background threshold in the image's native units (MH_FNA box: 7412)")
+    ap.add_argument("--sets", default="", help="comma-separated subset of: " + ", ".join(SETS))
     ap.add_argument("--min-length-um", type=float, default=4.0)
     ap.add_argument("--seed-spacing-um", type=float, default=8.0)
     ap.add_argument("--tol", type=float, default=8.0, help="px a sample may lie from a traced fiber")
@@ -228,11 +216,7 @@ def main():
     setup = json.loads(q.groovy(GROOVY_SETUP % {"project": a.project, "entry": a.entry,
                                                 "image": a.image}, timeout_s=1200)[0])
     print(f"box {setup['box']}  traced fibers {len(setup['gt'])}  pixel size {setup['px_um']} um")
-    nx, ny, nw, nh = (int(v) for v in a.norm_region.split(","))
-    thr = json.loads(q.groovy(GROOVY_THRESHOLD % {"target": a.thresh_im2, "nx": nx, "ny": ny,
-                                                  "nw": nw, "nh": nh, "down": a.norm_down},
-                              timeout_s=1200)[0])
-    print(f"native threshold {thr['threshold']} -> thresh_im2 {thr['thresh_im2']} on the norm region")
+    thr = {"threshold": a.threshold}
     results = {"settings": vars(a), "threshold": thr, "box": setup["box"], "gt": setup["gt"], "sets": {}}
     # GROOVY_RUN changes the dialog's saved settings; put them back however the loop ends.
     saved = q.groovy(GROOVY_SAVE_PREFS)[0]
@@ -246,8 +230,11 @@ def main():
 
 
 def _run_sets(q, a, thr, setup, results):
-    for name, s in SETS.items():
-        run = json.loads(q.groovy(GROOVY_RUN % {"threshold": thr["threshold"], "minlen": a.min_length_um,
+    names = [n.strip() for n in a.sets.split(",") if n.strip()] or list(SETS)
+    for name in names:
+        s = SETS[name]
+        run = json.loads(q.groovy(GROOVY_RUN % {"threshold": thr["threshold"], "tracer": s["tracer"],
+                                                "minlen": a.min_length_um,
                                                 "seed": a.seed_spacing_um,
                                                 "extra": json.dumps(s["extra"]) if s["extra"] else ""},
                                   timeout_s=1800)[0])

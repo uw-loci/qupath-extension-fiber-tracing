@@ -626,6 +626,69 @@ def s_large_postprocess(q):
     return fp, fails
 
 
+DEBRIS = (100, 100, 113, 113)   # x, y, w, h of the bright patch pasted into the test region
+DEBRIS_MARGIN = 60              # fibers within this many px of the patch may legitimately change
+
+
+def _debris_images():
+    """Write the region (4000, 2500) 1600 x 1600 of the test image twice: as is, and with a 0.5 %
+    patch of saturated "debris". Returns the two paths."""
+    import numpy as np
+    import tifffile
+    out = os.path.join(CONFIG["workdir"], "debris")
+    os.makedirs(out, exist_ok=True)
+    clean, dirty = os.path.join(out, "clean.ome.tif"), os.path.join(out, "debris.ome.tif")
+    if not (os.path.exists(clean) and os.path.exists(dirty)):
+        with tifffile.TiffFile(CONFIG["image"]) as t:
+            px = float(t.ome_metadata.split('PhysicalSizeX="')[1].split('"')[0])
+            a = t.series[0].asarray()[2500:4100, 4000:5600].copy()
+        meta = {"axes": "YX", "PhysicalSizeX": px, "PhysicalSizeY": px}
+        tifffile.imwrite(clean, a, ome=True, metadata=meta)
+        x, y, w, h = DEBRIS
+        a[y:y + h, x:x + w] = 65535
+        tifffile.imwrite(dirty, a, ome=True, metadata=meta)
+    return clean, dirty
+
+
+def s_debris_does_not_rescale(q):
+    """A bright debris patch must not change the fibers traced elsewhere in the image (Flow)."""
+    clean, dirty = _debris_images()
+    code = '''
+import qupath.lib.images.servers.ImageServers
+import qupath.lib.images.ImageData
+import qupath.ext.fibertracing.FiberTracing
+def out = [:]
+[clean: '%s', debris: '%s'].each { name, path ->
+    def d = new ImageData(ImageServers.buildServer(path))
+    FiberTracing.detectFibers(d, [threshold: 6682, downsample: 1, tracer: 'flow', minLength: 15,
+            createDetections: true, clearExisting: true])
+    out[name] = d.getHierarchy().getDetectionObjects().collect { o ->
+        def r = o.getROI()
+        [r.getBoundsX(), r.getBoundsY(), r.getBoundsX() + r.getBoundsWidth(),
+         r.getBoundsY() + r.getBoundsHeight(), r.getLength()] }
+}
+return groovy.json.JsonOutput.toJson(out)''' % (clean, dirty)
+    res = json.loads(q.groovy(code, timeout_s=300)[0])
+    x, y, w, h = DEBRIS
+    m = DEBRIS_MARGIN
+
+    def away(f):
+        return f[2] < x - m or f[0] > x + w + m or f[3] < y - m or f[1] > y + h + m
+
+    def summary(fs):
+        k = [f for f in fs if away(f)]
+        return {"n": len(fs), "n_away": len(k), "len_away": round(sum(f[4] for f in k), 1)}
+    fp = {"clean": summary(res["clean"]), "debris": summary(res["debris"])}
+    c, d = fp["clean"], fp["debris"]
+    fails = []
+    if c["n_away"] == 0:
+        fails.append("no fibers traced in the clean image")
+    elif abs(c["n_away"] - d["n_away"]) > 1 or abs(c["len_away"] - d["len_away"]) > 0.01 * c["len_away"]:
+        fails.append(f"debris changed the fibers away from it: {c['n_away']} fibers / {c['len_away']} px "
+                     f"clean vs {d['n_away']} / {d['len_away']} px with debris")
+    return fp, fails
+
+
 SCENARIOS = {
     "flow_parallel": s_flow_parallel,
     "centerline_parallel": s_centerline_parallel,
@@ -637,6 +700,7 @@ SCENARIOS = {
     "batch_two_images": s_batch_two_images,
     "batch_skips_other_unit": s_batch_skips_other_unit,
     "large_postprocess": s_large_postprocess,
+    "debris_does_not_rescale": s_debris_does_not_rescale,
 }
 
 

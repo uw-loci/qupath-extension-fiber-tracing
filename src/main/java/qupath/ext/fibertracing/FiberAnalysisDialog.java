@@ -155,6 +155,7 @@ public final class FiberAnalysisDialog {
     private Label tileSizeLabel; // read-only: physical tile size at the current downsample (max tile size is a Preference)
     private javafx.beans.value.ChangeListener<Number> maxTileDimListener; // refreshes tileSizeLabel when the pref changes
     private Spinner<Double> thresholdSpinner; // native intensity units
+    private Spinner<Double> whitePointSpinner; // native intensity units; 0 = 5 x threshold
     private Label thresholdFeedback;          // live "x% of region above" readout
     private CheckBox twoPassCheck;            // run a 2nd higher-threshold pass for thick bundles
     private Spinner<Double> secondThresholdSpinner; // 2nd-pass background threshold (native units)
@@ -165,8 +166,8 @@ public final class FiberAnalysisDialog {
     private volatile Double thresholdOverrideNative;
     // Global intensity reference (native units) computed once per channel, shared by
     // every tile so the scale + threshold are consistent (no per-tile noise blow-up).
+    // The 8-bit range sent to the tracers is fixed: [0, whitePointNative()]. Never taken from the image.
     private double normLoNative = 0;
-    private double normHiNative = 255;
     private double statMinNative = 0;
     private double statMaxNative = 255;
     private double[] statSampleNative = new double[0];
@@ -567,12 +568,30 @@ public final class FiberAnalysisDialog {
         // the image) with a sensible default and a live "% above" feedback label.
         computeStats(chosenChannel());
         double step = Math.max((statMaxNative - statMinNative) / 100.0, 1e-6);
-        thresholdSpinner = spinnerD(statMinNative, statMaxNative, defaultThreshold(), step);
+        thresholdSpinner = spinnerD(thresholdRangeMin(), thresholdRangeMax(), defaultThreshold(), step);
         thresholdFeedback = new Label();
         thresholdSpinner.valueProperty().addListener((o, ov, nv) -> {
             updateThresholdFeedback();
             redrawMask(); // live threshold mask update (no server / no FIRE)
             refreshBackgroundIfThresholdNearWhitePoint();
+        });
+        whitePointSpinner = spinnerD(0.0, Math.max(1.0, statMaxNative * 10.0),
+                Math.max(0.0, FiberSocketPreferences.whitePointProperty().get()), step);
+        whitePointSpinner.setTooltip(ttip(
+                "Intensity (native units) that becomes white in the image the tracers work on. "
+                        + "Everything is scaled from 0 to this value, the SAME for every image, region "
+                        + "and tile, so brightness differences between images stay real and a bright "
+                        + "speck of debris cannot dim the collagen. Brighter pixels clip to white.\n"
+                        + "0 = automatic: 5 x the Background threshold (keeps typical collagen, which "
+                        + "reaches about 4-5 x the threshold, below white).\n"
+                        + "HIGHER keeps more contrast inside very bright bundles; LOWER spreads dim "
+                        + "fibers over more gray levels. Keep it the same for every image taken with "
+                        + "the same method and settings."));
+        whitePointSpinner.valueProperty().addListener((o, ov, nv) -> {
+            FiberSocketPreferences.whitePointProperty().set(nv == null ? 0.0 : nv);
+            updateThresholdFeedback();
+            redrawMask();
+            refreshBackground();
         });
         // Two-pass detection: a 2nd pass at another threshold, merged + de-duped with the first.
         // The 2nd threshold may be HIGHER (carve thick bright bundles so their internal striations
@@ -589,8 +608,8 @@ public final class FiberAnalysisDialog {
                         + "HIGHER 2nd threshold: carves thick bright bundles so their internal striations "
                         + "become traceable ridges instead of FIRE tracing across the bundle.\n"
                         + "Slower (two full runs). TACS is ignored in two-pass mode."));
-        secondThresholdSpinner = spinnerD(statMinNative, statMaxNative,
-                Math.min(statMaxNative, defaultThreshold() * 2.0), step);
+        secondThresholdSpinner = spinnerD(thresholdRangeMin(), thresholdRangeMax(),
+                defaultThreshold() * 2.0, step);
         secondThresholdSpinner.setTooltip(ttip(
                 "Background threshold for pass 2; either side of the main threshold works.\n"
                         + "LOWER (dim fibers): start ~10% below the main threshold and watch the ① mask "
@@ -612,8 +631,9 @@ public final class FiberAnalysisDialog {
                         + "up striations inside thick bundles and goes near-zero between fibers. Runs "
                         + "server-side; restart the FIRE server after updating.\n"
                         + "IMPORTANT — this does NOT change the ① threshold mask (that is raw "
-                        + "brightness, computed here): the server AUTO-thresholds the fiber-ness map "
-                        + "(Otsu), so the Background-threshold slider has little effect in this mode. "
+                        + "brightness, computed here): the server applies its own FIXED threshold to the "
+                        + "fiber-ness map (the same for every tile), so the Background-threshold slider "
+                        + "has little effect in this mode. "
                         + "Judge results only from the traced fibers ('Show tile in viewer' / TEST-EXPORT).\n"
                         + "The Frangi scales come from Max fiber width and are capped small, so at LOW "
                         + "downsample (wide fibers in pixels) many fibers get a weak response and drop "
@@ -989,6 +1009,7 @@ public final class FiberAnalysisDialog {
         thresholdFeedback.setStyle("-fx-font-size: 11;");
         thresholdFeedback.setWrapText(true); // wrap instead of truncating with "..."
         t1.add(thresholdFeedback, 1, r1++);
+        t1.addRow(r1++, new Label("White point"), whitePointSpinner);
         t1.add(twoPassCheck, 1, r1++);
         t1.addRow(r1++, new Label("2nd-pass threshold"), secondThresholdSpinner);
         // NOTE: ridgeCheck is intentionally NOT here — ridge replaces the image FIRE traces on
@@ -2031,14 +2052,11 @@ public final class FiberAnalysisDialog {
     /** Read a whole-region sample of the channel and compute its stats. */
     private void computeStats(int channel) {
         try {
-            // Sample near the mask's own resolution (~1024 px). A coarser sample averages thin
-            // bright collagen into its dark surroundings, which (a) makes "% above" read far lower
-            // than the mask actually shows and (b) pulls the 99.5th-percentile white point (normHiNative)
-            // too low, washing out the grayscale image FIRE traces. Matching the mask keeps the
-            // reported fraction, the threshold, and the FIRE input consistent.
+            // These stats feed the threshold control's range and the "% above" readout only; the
+            // 8-bit range sent to the tracers is fixed and never comes from this sample.
             // Sample at the SELECTED downsample when the region is small enough to preview faithfully
-            // (so normHiNative matches exactly what FIRE sees, and preview == analysis); for a large region
-            // fall back to a coarser, bounded sample -- the same resolution as the too-large thumbnail.
+            // (so "% above" matches what the tracers see); for a large region fall back to a coarser,
+            // bounded sample -- the same resolution as the too-large thumbnail.
             double d = downsampleSpinner != null ? downsampleSpinner.getValue() : 1.0;
             int statDown;
             int srx = rx, sry = ry, srw = rw, srh = rh;
@@ -2073,13 +2091,8 @@ public final class FiberAnalysisDialog {
             java.util.Arrays.sort(sorted);
             statMinNative = sorted[0];
             statMaxNative = sorted[sorted.length - 1];
-            normLoNative = statMinNative;
-            normHiNative = percentile(sorted, 0.995); // robust white point (ignore hot pixels)
-            if (normHiNative <= normLoNative) {
-                normHiNative = statMaxNative > normLoNative ? statMaxNative : normLoNative + 1.0;
-            }
-            logger.info("Fiber Tracing stats: channel={} min={} max={} normHi(99.5%)={}",
-                    channel, statMinNative, statMaxNative, normHiNative);
+            logger.info("Fiber Tracing stats: channel={} min={} max={} (fixed range 0-{})",
+                    channel, statMinNative, statMaxNative, whitePointNative());
         } catch (Exception e) {
             logger.warn("Could not compute channel stats", e);
         }
@@ -2093,13 +2106,35 @@ public final class FiberAnalysisDialog {
         return sorted[Math.max(0, Math.min(sorted.length - 1, i))];
     }
 
+    /**
+     * Starting threshold for an image: the saved Background threshold, the same for every image.
+     * Only on first use (nothing saved yet) is it taken from this region (its 80th percentile).
+     */
     private double defaultThreshold() {
+        double saved = FiberSocketPreferences.getThreshold();
+        if (saved > 0) {
+            return saved;
+        }
         if (statSampleNative.length == 0) {
             return normLoNative;
         }
         double[] sorted = statSampleNative.clone();
         java.util.Arrays.sort(sorted);
-        return percentile(sorted, 0.80); // keep ~ brightest 20% as foreground by default
+        return percentile(sorted, 0.80);
+    }
+
+    /** Lowest threshold the control allows: 0, or the region's minimum when that is negative. */
+    private double thresholdRangeMin() {
+        return Math.min(0.0, statMinNative);
+    }
+
+    /**
+     * Highest threshold the control allows. Not capped at this region's brightest pixel, so a saved
+     * threshold above it (a weak or empty image) is kept instead of being pulled down to fit.
+     */
+    private double thresholdRangeMax() {
+        double cur = thresholdSpinner != null && thresholdSpinner.getValue() != null ? thresholdSpinner.getValue() : 0;
+        return 2.0 * Math.max(Math.max(statMaxNative, FiberSocketPreferences.getThreshold()), Math.max(cur, 1.0));
     }
 
     private double fractionAbove(double t) {
@@ -2130,6 +2165,9 @@ public final class FiberAnalysisDialog {
         if (tileSampleNative != null && tileSampleNative.length > 0) {
             txt += String.format("   •   %.1f%% of this tile", fractionAbove(tileSampleNative, t) * 100.0);
         }
+        boolean auto = whitePointSpinner == null || whitePointSpinner.getValue() == null
+                || whitePointSpinner.getValue() <= t;
+        txt += String.format("%nWhite point %s%s", trimNum(whitePointNative()), auto ? " (automatic: 5 x threshold)" : "");
         thresholdFeedback.setText(txt);
     }
 
@@ -2181,12 +2219,11 @@ public final class FiberAnalysisDialog {
      */
     private void applyStatsToThresholdSpinner(boolean resetToDefault) {
         double step = Math.max((statMaxNative - statMinNative) / 100.0, 1e-6);
-        double value = resetToDefault
-                ? defaultThreshold()
-                : Math.max(statMinNative, Math.min(statMaxNative, thresholdSpinner.getValue()));
+        double value = resetToDefault ? defaultThreshold() : thresholdSpinner.getValue();
+        double hi = Math.max(thresholdRangeMax(), 2.0 * value);
         thresholdSpinner.setValueFactory(
                 new javafx.scene.control.SpinnerValueFactory.DoubleSpinnerValueFactory(
-                        statMinNative, statMaxNative, value, step));
+                        thresholdRangeMin(), hi, value, step));
         updateThresholdFeedback();
     }
 
@@ -2512,6 +2549,7 @@ public final class FiberAnalysisDialog {
         p.addProperty("downsample", downsampleSpinner.getValue());
         p.addProperty("smoothing", smoothingSpinner.getValue());
         p.addProperty("threshold", thresholdSpinner.getValue());
+        p.addProperty("whitePoint", whitePointSpinner.getValue());
         p.addProperty("seedSpacing", seedSpacingSpinner.getValue());
         p.addProperty("seedSens", seedSensSpinner.getValue());
         p.addProperty("xlinkBox", xlinkBoxSpinner.getValue());
@@ -2664,6 +2702,7 @@ public final class FiberAnalysisDialog {
         setIfD(p, "downsample", downsampleSpinner);
         setIfD(p, "smoothing", smoothingSpinner);
         setIfD(p, "threshold", thresholdSpinner);
+        setIfD(p, "whitePoint", whitePointSpinner);
         setIfD(p, "seedSpacing", seedSpacingSpinner);
         setIfD(p, "seedSens", seedSensSpinner);
         setIfD(p, "xlinkBox", xlinkBoxSpinner);
@@ -2812,9 +2851,9 @@ public final class FiberAnalysisDialog {
         return ov != null ? ov : thresholdSpinner.getValue();
     }
 
-    /** Map a native-units threshold onto the global 0-255 scale (white point {@code normHiNative}). */
+    /** Map a native-units threshold onto the fixed 0-255 scale (white point {@link #whitePointNative()}). */
     private int threshIm2For(double thresholdNative) {
-        return threshIm2For(thresholdNative, normHiNative);
+        return threshIm2For(thresholdNative, whitePointNative());
     }
 
     /** Map a native-units threshold onto a 0-255 scale whose white point is {@code whitePointNative}. */
@@ -2828,18 +2867,19 @@ public final class FiberAnalysisDialog {
         return threshIm2For(currentThresholdNative());
     }
 
-    /**
-     * White point for the LIVE MASK's grayscale: {@code normHiNative}, raised to cover the region's
-     * bright collagen (the 99.9th percentile of the above-threshold sample, the same level the
-     * image sent to FIRE is scaled to cover). On a large or sparse region {@code normHiNative}, a 99.5th
-     * percentile of a mostly dark sample, sits at the collagen's own intensity: every bundle then
-     * showed as flat white, and a threshold above {@code normHiNative} mapped to 255 and drew an EMPTY
-     * mask although pixels above it existed. The ratio floor of {@link #serverNormHiNative} is left out
-     * so the mask keeps its contrast; the threshold still maps through the same value as the gray,
-     * so the violet region is exactly {native > threshold}.
-     */
+    /** White point for the live mask's grayscale: the same fixed range the tracers get. */
     private double displayNormHiNative() {
-        return Math.max(normHiNative, brightCollagenLevelNative());
+        return whitePointNative();
+    }
+
+    /**
+     * White point of the fixed 8-bit range [0, white point] (native units) every image, region and
+     * tile is converted with: the White point setting, or 5 x the Background threshold when it is 0.
+     */
+    private double whitePointNative() {
+        double setting = whitePointSpinner != null && whitePointSpinner.getValue() != null
+                ? whitePointSpinner.getValue() : FiberSocketPreferences.whitePointProperty().get();
+        return FiberParams.fixedWhitePoint(currentThresholdNative(), setting);
     }
 
     /**
@@ -2856,58 +2896,13 @@ public final class FiberAnalysisDialog {
         }
     }
 
-    // Ceiling for the FIRE 0-255 threshold in the image SENT to the server. If thresh_im2
-    // approaches 255, the bright collagen has been prescaled into a flat, clipped plateau
-    // (no intensity gradient), so FIRE's distance-map nucleation finds no ridges and traces
-    // ZERO fibers -- exactly the failure seen when the white point (normHiNative) is sampled from a
-    // mostly-dark region (e.g. the whole image), where the 99.5th percentile sits right at the
-    // fibre intensity. Keeping thresh_im2 <= this leaves headroom so fibres keep their gradient.
-    private static final double MAX_SERVER_IM2 = 155.0;
-
-    /**
-     * White point for the image SENT to FIRE. Floors {@code hi} so the native threshold cannot
-     * map above {@link #MAX_SERVER_IM2}: with a dark-dominated sample this raises the white point
-     * above the collagen intensity so the bright fibres keep an intensity gradient instead of
-     * clipping to a flat 255. Threshold-aware and self-consistent with {@link #serverThreshIm2}.
-     * The live mask deliberately keeps the plain {@code normHiNative} -- its red region (native &gt;
-     * threshold) is unaffected by the white point, so threshold-setting stays correct.
-     */
+    /** White point of the image sent to the tracers (the fixed range; {@code lo}/{@code hi} are unused). */
     private double serverNormHiNative(double lo, double hi) {
-        // Headroom must cover the BRIGHTEST COLLAGEN, which is what the fixed ratio got wrong. The
-        // old floor only ever allowed threshold x 255/155 (~1.6x the threshold), but real collagen
-        // runs several times the threshold -- measured 4.5x on one field -- so the top of every
-        // thick bundle clipped to a flat 255 and its internal striations were destroyed before
-        // tracing. 9% of that tile, and 63% of one band, was flat white.
-        //
-        // So ask the data: take a high percentile of the pixels ABOVE the threshold (the collagen
-        // itself, not the dark background that dominates normHiNative) and keep that below 255. The
-        // fixed ratio stays as a floor for the case where the sample says nothing useful.
-        double ratioFloor = lo + (currentThresholdNative() - lo) * (255.0 / MAX_SERVER_IM2);
-        double collagenFloor = brightCollagenLevelNative();
-        return Math.max(hi, Math.max(ratioFloor, collagenFloor));
-    }
-
-    /**
-     * A high percentile of the ABOVE-THRESHOLD sample — i.e. how bright the collagen actually gets
-     * in this region. Returns 0 when there is no usable sample, so the caller falls back to the
-     * fixed ratio. The percentile (not the max) keeps a few hot pixels from inflating the range and
-     * washing everything else out.
-     */
-    private double brightCollagenLevelNative() {
-        double[] sample = statSampleNative;
-        if (sample == null || sample.length < 64) {
-            return 0.0;
-        }
-        double thr = currentThresholdNative();
-        double[] above = java.util.Arrays.stream(sample).filter(v -> v > thr).sorted().toArray();
-        if (above.length < 32) {
-            return 0.0; // almost nothing above the threshold — nothing to protect from clipping
-        }
-        return percentile(above, 0.999);
+        return whitePointNative();
     }
 
     private double serverNormHiNative() {
-        return serverNormHiNative(normLoNative, normHiNative);
+        return whitePointNative();
     }
 
     /** thresh_im2 for the SENT image, using the floored white point (so it never saturates). */
@@ -2918,7 +2913,7 @@ public final class FiberAnalysisDialog {
     }
 
     private int serverThreshIm2() {
-        return serverThreshIm2(normLoNative, normHiNative);
+        return serverThreshIm2(0.0, whitePointNative());
     }
 
     /** Pull the "overrides" object out of a built meta JSON, for logging what FIRE receives. */
@@ -3132,7 +3127,7 @@ public final class FiberAnalysisDialog {
         b.append(" unit=").append(unitLabel());
         b.append(" thr_native=").append(trimNum(currentThresholdNative()));
         b.append(" normLo=").append(trimNum(normLoNative));
-        b.append(" normHi=").append(trimNum(normHiNative));
+        b.append(" whitePoint=").append(trimNum(whitePointNative()));
         b.append(" serverNormHi=").append(trimNum(serverNormHiNative()));
         b.append(" thresh_im2=").append(serverThreshIm2());
         if (twoPassCheck != null && twoPassCheck.isSelected() && secondThresholdSpinner != null) {
@@ -3851,26 +3846,12 @@ public final class FiberAnalysisDialog {
         final int channel = chosenChannel();
         new Thread(() -> {
             try {
-                int s1 = prog.addStep("Collecting image statistics", "Sampling every training region "
-                        + "across the selected images to compute ONE consistent intensity scale for "
-                        + "the whole batch (no per-image normalization).");
-                prog.running(s1, "");
-                double[] norm = computeGlobalNorm(entries,
-                        id -> trainingRois(id, classes), channel, prog, s1, 0, null);
-                prog.done(s1, String.format("scale %.0f–%.0f", norm[0], norm[1]));
-                // Freeze the dialog to the global scale so threshIm2 and the pieces agree.
-                Platform.runLater(() -> {
-                    normLoNative = norm[0];
-                    normHiNative = norm[1];
-                    applyStatsToThresholdSpinner(false);
-                    redrawMask();
-                });
-
+                final double whiteNative = whitePointNative();
                 int s2 = prog.addStep("Gathering training regions", "Reading each training annotation "
-                        + "and its traced fibers, all under the global scale.");
+                        + "and its traced fibers, all with the same fixed intensity range.");
                 prog.running(s2, "");
                 List<Piece> pieces = gatherProjectTuningPieces(
-                        entries, classes, channel, norm[0], norm[1], prog, s2);
+                        entries, classes, channel, 0.0, whiteNative, prog, s2);
                 int totalGt = pieces.stream().mapToInt(p -> p.gt.size()).sum();
                 if (pieces.isEmpty()) {
                     prog.error(s2, "no training regions found");
@@ -4016,7 +3997,7 @@ public final class FiberAnalysisDialog {
         // Snapshot the dialog's context so we can restore it after the (context-swapping) run.
         final ImageServer<BufferedImage> oServer = server;
         final int oRx = rx, oRy = ry, oRw = rw, oRh = rh;
-        final double oNormLoNative = normLoNative, oNormHiNative = normHiNative, oPix = pixelSizeMicrons;
+        final double oNormLoNative = normLoNative, oPix = pixelSizeMicrons;
         final boolean oCal = calibrated;
         final Project<BufferedImage> logProject = qupath.getProject();
         final java.nio.file.Path logDir =
@@ -4109,13 +4090,12 @@ public final class FiberAnalysisDialog {
                 final int overall = prog.addStep("Overall progress",
                         "Fiber-detection tiles across ALL selected images/regions.");
                 prog.running(overall, "counting tiles…");
-                int s1 = prog.addStep("Collecting image statistics", "One consistent intensity scale "
-                        + "across ALL selected images (no per-image normalization).");
+                int s1 = prog.addStep("Counting tiles", "Every image uses the same fixed intensity range "
+                        + "(0 to the White point); this step only sizes the run.");
                 prog.running(s1, "");
                 final long[] tileTotal = {0};
-                double[] norm = computeGlobalNorm(entries, regions, channel, prog, s1,
-                        downsample, tileTotal);
-                prog.done(s1, String.format("scale %.0f–%.0f", norm[0], norm[1]));
+                computeGlobalNorm(entries, regions, channel, prog, s1, downsample, tileTotal);
+                prog.done(s1, String.format("fixed range 0–%.0f", whitePointNative()));
                 final long totalTiles = Math.max(1, tileTotal[0]);
                 // RUNTIME heads-up for the unattended batch: crashes are prevented structurally (tile
                 // + interpolation caps), so this only warns before a genuinely LONG run — a large
@@ -4187,8 +4167,6 @@ public final class FiberAnalysisDialog {
                             prog.detail(si, "region " + regionNum + " / " + regs.size());
                             // --- context swap (restored in the outer finally) ---
                             server = srv;
-                            normLoNative = norm[0];
-                            normHiNative = norm[1];
                             calibrated = cal[0] != 0;
                             pixelSizeMicrons = cal[1];
                             setBatchRegion(region, srv);
@@ -4284,7 +4262,6 @@ public final class FiberAnalysisDialog {
                 rw = oRw;
                 rh = oRh;
                 normLoNative = oNormLoNative;
-                normHiNative = oNormHiNative;
                 pixelSizeMicrons = oPix;
                 calibrated = oCal;
                 final boolean wasStopped = batchCancel.get();
@@ -4509,7 +4486,7 @@ public final class FiberAnalysisDialog {
 
     /** Read one piece's masked gray (out-of-ROI zeroed) + its ground-truth lines. */
     private Piece buildPiece(ROI roi, int channel) throws Exception {
-        return buildPieceFrom(server, hierarchy, roi, channel, normLoNative, normHiNative);
+        return buildPieceFrom(server, hierarchy, roi, channel, 0.0, whitePointNative());
     }
 
     /**
@@ -6048,7 +6025,7 @@ public final class FiberAnalysisDialog {
     private String testExportReadme(FiberSocketClient.AnalyzeResponse resp, Tile tl, int idx,
                                     double d, FiberSocketClient.DebugExport dbg) {
         StringBuilder sb = new StringBuilder();
-        sb.append("TME-Quant FULL TEST-EXPORT\nGenerated: ")
+        sb.append("Fiber Tracing FULL TEST-EXPORT\nGenerated: ")
           .append(java.time.LocalDateTime.now()).append("\n\n");
         sb.append("Tile ").append(idx + 1).append("  full-res region x=").append(tl.fullX)
           .append(" y=").append(tl.fullY).append(" w=").append(tl.fullW)

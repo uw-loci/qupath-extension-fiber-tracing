@@ -34,6 +34,7 @@ and lists the files. The main-window PNG is several MB on a HiDPI screen; nothin
 | `batch_two_images` | **Run across project** over two images gives fibres in each, with a **Finished.** summary | per-image counts |
 | `batch_skips_other_unit` | **Run across project** over a calibrated and an uncalibrated copy traces the calibrated one and skips the other, saying why (the dialog's µm settings would be read as px) | none |
 | `large_postprocess` | a whole-image run over 20,000 fibers takes the blocked post-process path, both passes, no failed block | 35,583 fibres |
+| `debris_does_not_rescale` | the same 1600 px region traced with Flow with and without a saturated 113 px "debris" patch: the fibers more than 60 px from the patch must match (count within 1, length within 1 %) | test images written to `<REGRESS_DIR>/debris/` |
 
 Every scenario first sets downsample, threshold, minimum length, Smoothing, Seed spacing, the
 Anti-flow check, the Detection preset, the tracer and the output checkboxes, and unticks exclusion
@@ -57,17 +58,17 @@ The script works on the open image in place: it clears its objects and never sav
 
 ## Scoring against hand-traced fibres
 
-`gt_score.py` runs FIRE through the scripting API on an area annotation that holds hand-traced
+`gt_score.py` runs the FIRE, Flow and Centerline tracers through the scripting API on an area annotation that holds hand-traced
 LINE annotations and scores each run the way Gurrala et al. 2021 count oversegmentation: how many
 detections follow one traced fibre (most of their length within `--tol` px and `--angle` degrees
 of it), how many traced fibres are hit, pieces per hit fibre, and the share of traced length
 covered. It opens the image from its file and copies the annotations into that scratch image, so
-the project is only read. Edit `SETS` to compare parameter sets.
+the project is only read. Edit `SETS` to compare parameter sets; `--sets` picks a subset.
 
 ```bash
 python3 gt_score.py --project /mnt/g/MH_FNA/project.qpproj --entry 258 \
     --image /mnt/g/MH_FNA/SlideImages/MetroHealth_FNA_PDAC_1_20x_38323_35919_7.0_biref_020.ome.tif \
-    --thresh-im2 77 --out gt_score.json
+    --threshold 7412 --out gt_score.json
 ```
 
 It writes the scores, the traced lines and every detection to `--out`, so other tolerances can be

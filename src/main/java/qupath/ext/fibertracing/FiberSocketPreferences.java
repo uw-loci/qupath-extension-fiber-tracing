@@ -169,6 +169,9 @@ public final class FiberSocketPreferences {
      *  sensible default. Image-specific, but stored for {@link FiberParams#fromPreferences()}. */
     private static final DoubleProperty THRESHOLD =
             PathPrefs.createPersistentPreference("fibertracing.threshold", 0.0);
+    /** White point of the fixed 8-bit range sent to the tracers (native units); 0 = 5 x threshold. */
+    private static final DoubleProperty WHITE_POINT =
+            PathPrefs.createPersistentPreference("fibertracing.whitePoint", 0.0);
     // Distances the user types in the dialog's own unit: microns on a calibrated image,
     // full-resolution pixels on an uncalibrated one. Each is stored once PER UNIT, so a value tuned
     // on an uncalibrated image never comes back as microns on a calibrated one (or the reverse).
@@ -314,6 +317,10 @@ public final class FiberSocketPreferences {
 
     public static double getThreshold() {
         return THRESHOLD.get();
+    }
+
+    public static DoubleProperty whitePointProperty() {
+        return WHITE_POINT;
     }
 
     public static void setThreshold(double v) {

@@ -10,7 +10,7 @@ plugins {
 qupathExtension {
     name = "qupath-extension-fiber-tracing"
     group = "io.github.uw-loci"
-    version = "0.3.0"
+    version = "0.3.1"
     description = "Fiber Tracing: traces collagen fibers in QuPath image regions with a choice of tracers (FIRE via tme-quant, Flow, Centerline) run by a local Python server, and adds them as objects (tiling, seam-stitching, TACS)."
     automaticModule = "io.github.uw.loci.extension.fibertracing"
 }

@@ -10,14 +10,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * An FX-free snapshot of the frozen TME-Quant tuning parameters, plus the exact parameter math the
+ * An FX-free snapshot of the frozen Fiber Tracing tuning parameters, plus the exact parameter math the
  * interactive dialog uses to turn them into the FIRE request meta. This is the single description of
  * the knobs a headless run ({@link FiberTracing} / {@link FiberEngine}) needs, so a scripted run
  * reproduces what the dialog would send.
  *
  * <p>The conversion/threshold formulas here are copied verbatim from
  * {@code FiberAnalysisDialog} ({@code toAnalysedPx}, the {@code *AnalysedPx} clamps,
- * {@code extToCos}/{@code linkaToCos}, {@code serverNormHi}/{@code serverThreshIm2}, and
+ * {@code extToCos}/{@code linkaToCos}, {@link #fixedWhitePoint}/{@link #threshIm2}, and
  * {@code buildMeta}/{@code buildPostMeta}). If the dialog's formulas ever change, update them here
  * too (a future refactor should have the dialog delegate to this class to remove the duplication).</p>
  *
@@ -35,13 +35,17 @@ public final class FiberParams {
     private static final Gson GSON =
             new GsonBuilder().serializeSpecialFloatingPointValues().create();
 
-    /** Ceiling for the FIRE 0-255 threshold in the SENT image (see FiberAnalysisDialog). */
-    private static final double MAX_SERVER_IM2 = 155.0;
 
     // Frozen tuning knobs, each in the unit its name gives (see the class comment).
     public int channel;
     public double downsample;
     public double thresholdNative;
+    /** Saved white point of the fixed 8-bit range (native units); 0 = 5 x threshold. */
+    public double whitePointNative;
+    /** Tracer sent to the server: "fire", "flow" or "centerline". */
+    public String tracer = "fire";
+    /** Flow tracer: minimum spacing between parallel fibers, in the image's unit. */
+    public double flowParallelUserUnit = 3.0;
     public int fiberMode;         // 1 = Segments, else 2 = Merged
     public double smoothingSigmaAnalysedPx;      // sigma_im
     public double distSmoothingSigmaAnalysedPx;  // sigma_d
@@ -75,7 +79,10 @@ public final class FiberParams {
         this.channel = o.channel;
         this.downsample = o.downsample;
         this.thresholdNative = o.thresholdNative;
+        this.whitePointNative = o.whitePointNative;
         this.fiberMode = o.fiberMode;
+        this.tracer = o.tracer;
+        this.flowParallelUserUnit = o.flowParallelUserUnit;
         this.smoothingSigmaAnalysedPx = o.smoothingSigmaAnalysedPx;
         this.distSmoothingSigmaAnalysedPx = o.distSmoothingSigmaAnalysedPx;
         this.seedSpacingUserUnit = o.seedSpacingUserUnit;
@@ -114,7 +121,10 @@ public final class FiberParams {
         p.channel = FiberSocketPreferences.getCollagenChannel();
         p.downsample = FiberSocketPreferences.downsampleProperty().get();
         p.thresholdNative = FiberSocketPreferences.getThreshold();
+        p.whitePointNative = FiberSocketPreferences.whitePointProperty().get();
         p.fiberMode = FiberSocketPreferences.getFiberMode() == 1 ? 1 : 2;
+        p.tracer = tracerKey(FiberSocketPreferences.tracerProperty().get());
+        p.flowParallelUserUnit = FiberSocketPreferences.flowParallelProperty().forUnit(calibrated).get();
         p.smoothingSigmaAnalysedPx = FiberSocketPreferences.smoothingProperty().get();
         p.distSmoothingSigmaAnalysedPx = FiberSocketPreferences.distSmoothingProperty().get();
         p.seedSpacingUserUnit = FiberSocketPreferences.seedSpacingProperty().forUnit(calibrated).get();
@@ -154,6 +164,12 @@ public final class FiberParams {
         }
         if (overrides.containsKey("threshold")) {
             p.thresholdNative = asDouble(overrides.get("threshold"), p.thresholdNative);
+        }
+        if (overrides.containsKey("tracer")) {
+            p.tracer = tracerKey(String.valueOf(overrides.get("tracer")));
+        }
+        if (overrides.containsKey("whitePoint")) {
+            p.whitePointNative = asDouble(overrides.get("whitePoint"), p.whitePointNative);
         }
         if (overrides.containsKey("downsample")) {
             p.downsample = asDouble(overrides.get("downsample"), p.downsample);
@@ -225,42 +241,58 @@ public final class FiberParams {
         return -Math.cos(Math.toRadians(Math.max(0, Math.min(89.0, angleDeg))));
     }
 
-    /** White point for the image SENT to FIRE, floored so thresh_im2 never saturates. */
-    static double serverNormHi(double thresholdNative, double lo, double hi) {
-        return serverNormHi(thresholdNative, lo, hi, 0.0);
+    /** White point used when none is set: this multiple of the background threshold. */
+    public static final double DEFAULT_WHITE_POINT_X_THRESHOLD = 5.0;
+
+    /**
+     * White point of the fixed 8-bit range [0, white point] (native units) that every image, region
+     * and tile is converted with before tracing. It depends only on the settings, never on the image:
+     * brightness differences between images are data, and a bright outlier (debris) must clip at 255
+     * instead of dimming the collagen.
+     *
+     * @param thresholdNative background threshold (native units)
+     * @param whitePointSetting the saved white point; 0 or below means 5 x threshold
+     * @return the white point; when neither is usable (threshold &lt;= 0 and no setting), 255
+     */
+    public static double fixedWhitePoint(double thresholdNative, double whitePointSetting) {
+        if (whitePointSetting > 0 && whitePointSetting > thresholdNative) {
+            return whitePointSetting;
+        }
+        return thresholdNative > 0 ? DEFAULT_WHITE_POINT_X_THRESHOLD * thresholdNative : 255.0;
     }
 
     /**
-     * As the dialog's {@code serverNormHi}: the white point also covers {@code collagenLevelNative}, the
-     * 99.9th percentile of the region's above-threshold pixels (see
-     * {@link FiberEngine#brightCollagenLevel}), so bright bundles keep their internal gradient instead
-     * of clipping to 255. Without it the headless path sent a lower white point and therefore a
-     * HIGHER thresh_im2 than the dialog for the same native threshold (103 vs 68 on one region).
+     * The 0-255 threshold of the converted image for a native threshold.
+     *
+     * @param thresholdNative background threshold (native units)
+     * @param whitePointNative white point from {@link #fixedWhitePoint}
+     * @return the 8-bit threshold, 0-255
      */
-    static double serverNormHi(double thresholdNative, double lo, double hi, double collagenLevelNative) {
-        double floor = lo + (thresholdNative - lo) * (255.0 / MAX_SERVER_IM2);
-        return Math.max(hi, Math.max(floor, collagenLevelNative));
+    public static int threshIm2(double thresholdNative, double whitePointNative) {
+        double w = whitePointNative > 0 ? whitePointNative : 1.0;
+        return clamp((int) Math.round(thresholdNative / w * 255.0), 0, 255);
     }
 
-    /** thresh_im2 for the SENT image, using the floored white point (so it never saturates). */
-    static int serverThreshIm2(double thresholdNative, double lo, double hi) {
-        return serverThreshIm2(thresholdNative, lo, hi, 0.0);
+    /**
+     * Server tracer key for a dialog label or key ("Flow (orientation field)", "flow", ...).
+     *
+     * @param labelOrKey tracer label as saved by the dialog, or a key
+     * @return "flow", "centerline" or "fire" (the default, also for an empty setting)
+     */
+    static String tracerKey(String labelOrKey) {
+        String t = labelOrKey == null ? "" : labelOrKey.trim().toLowerCase(java.util.Locale.ROOT);
+        if (t.startsWith("flow")) {
+            return "flow";
+        }
+        if (t.startsWith("centerline") || t.startsWith("centreline")) {
+            return "centerline";
+        }
+        return "fire";
     }
 
-    static int serverThreshIm2(double thresholdNative, double lo, double hi, double collagenLevelNative) {
-        double eh = serverNormHi(thresholdNative, lo, hi, collagenLevelNative);
-        double range = eh > lo ? eh - lo : 1.0;
-        return clamp((int) Math.round((thresholdNative - lo) / range * 255.0), 0, 255);
-    }
-
-    /** White point for gray conversion (same as the dialog's {@code serverNormHi()}). */
-    public double serverNormHi(double normLoNative, double normHiNative) {
-        return serverNormHi(thresholdNative, normLoNative, normHiNative, 0.0);
-    }
-
-    /** As {@link #serverNormHi(double, double)}, covering the region's bright collagen too. */
-    public double whitePoint(double normLoNative, double normHiNative, double collagenLevelNative) {
-        return serverNormHi(thresholdNative, normLoNative, normHiNative, collagenLevelNative);
+    /** This parameter set's white point (see {@link #fixedWhitePoint}). */
+    public double whitePoint() {
+        return fixedWhitePoint(thresholdNative, whitePointNative);
     }
 
     /**
@@ -269,15 +301,8 @@ public final class FiberParams {
      * the server-transcript fields when non-null.
      */
     public String buildDetectMeta(int rx, int ry, int rw, int rh, double ds, boolean calibrated,
-            double pixelSizeMicrons, double normLoNative, double normHiNative, String logDir, String logFile) {
-        return buildDetectMeta(rx, ry, rw, rh, ds, calibrated, pixelSizeMicrons, normLoNative, normHiNative, 0.0, logDir, logFile);
-    }
-
-    /** As above, with the region's bright-collagen level in the white point, as the dialog does. */
-    public String buildDetectMeta(int rx, int ry, int rw, int rh, double ds, boolean calibrated,
-            double pixelSizeMicrons, double normLoNative, double normHiNative, double collagenLevelNative, String logDir,
-            String logFile) {
-        int threshIm2 = serverThreshIm2(thresholdNative, normLoNative, normHiNative, collagenLevelNative);
+            double pixelSizeMicrons, String logDir, String logFile) {
+        int threshIm2 = threshIm2(thresholdNative, whitePoint());
         int ll1AnalysedPx = Math.max(1,
                 (int) Math.round(toAnalysedPx(minLengthUserUnit, ds, calibrated, pixelSizeMicrons)));
         double tacsZoneAnalysedPx = toAnalysedPx(tacsZoneUserUnit, ds, calibrated, pixelSizeMicrons);
@@ -326,6 +351,12 @@ public final class FiberParams {
         meta.addProperty("has_mask", false);
         meta.addProperty("distance_threshold", tacsZoneAnalysedPx);
         meta.addProperty("prescaled", true);
+        if (!"fire".equals(tracer)) {
+            meta.addProperty("tracer", tracer);
+        }
+        if ("flow".equals(tracer)) {
+            meta.addProperty("flow_parallel_px", toAnalysedPx(flowParallelUserUnit, ds, calibrated, pixelSizeMicrons));
+        }
         meta.add("overrides", overrides);
         if (logDir != null && logFile != null) {
             meta.addProperty("log_dir", logDir);

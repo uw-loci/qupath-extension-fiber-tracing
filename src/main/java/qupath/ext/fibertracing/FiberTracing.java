@@ -22,7 +22,7 @@ import qupath.lib.roi.ROIs;
 import qupath.lib.roi.interfaces.ROI;
 
 /**
- * Headless scripting API for TME-Quant FIRE fibre detection on a SINGLE image.
+ * Headless scripting API for Fiber Tracing fiber detection on a SINGLE image.
  *
  * <p>Tune the parameters once in the "Trace Fibers" dialog (they persist), then drive detection
  * from a QuPath script with no dialog. Because each call works on one {@link ImageData}, it composes
@@ -43,7 +43,7 @@ import qupath.lib.roi.interfaces.ROI;
  * int n = FiberTracing.detectFibers(getCurrentImageData())          // whole image, tuned params
  * // or inside your collagen annotations:
  * // int n = FiberTracing.detectFibersInAnnotations(getCurrentImageData())
- * println "TME-Quant added ${n} fibres"
+ * println "Fiber Tracing added ${n} fibers"
  * }</pre>
  *
  * <p>Parameters come from {@link FiberParams#fromPreferences(boolean)} (the last values you tuned,
@@ -90,7 +90,7 @@ public final class FiberTracing {
         List<PathObject> targets = areaAnnotations(imageData.getHierarchy(),
                 classes == null || classes.isEmpty() ? null : classes);
         if (targets.isEmpty()) {
-            logger.info("TME-Quant: no matching area annotations — nothing to do.");
+            logger.info("Fiber Tracing: no matching area annotations — nothing to do.");
             return 0;
         }
         return runOnRegions(imageData, null, roisOf(targets), defaultLog());
@@ -106,7 +106,7 @@ public final class FiberTracing {
             }
         }
         if (regions.isEmpty()) {
-            logger.info("TME-Quant: no AREA object selected — nothing to do.");
+            logger.info("Fiber Tracing: no AREA object selected — nothing to do.");
             return 0;
         }
         return runOnRegions(imageData, null, regions, defaultLog());
@@ -126,7 +126,7 @@ public final class FiberTracing {
         String host = FiberSocketPreferences.getHost();
         int port = FiberSocketPreferences.getPort();
         if (p.thresholdNative <= 0) {
-            logger.warn("TME-Quant: background threshold is unset (0) — tune it once in the Analyze "
+            logger.warn("Fiber Tracing: background threshold is unset (0) — tune it once in the Analyze "
                     + "dialog (it persists on 'Add to image'), or pass a 'threshold' override. "
                     + "Detecting with threshold 0 will treat almost everything as foreground.");
         }
@@ -142,11 +142,8 @@ public final class FiberTracing {
                 rh = Math.max(1, rh);
                 ROI restrict = (p.maskToObject && roi.isArea()) ? roi : null;
 
-                double[] norm = FiberEngine.computeRegionNorm(server, p.channel, rx, ry, rw, rh,
-                        p.downsample, p.thresholdNative);
                 FiberEngine.AnalyzeResult res = FiberEngine.analyzeRegion(host, port, server,
-                        p.channel, rx, ry, rw, rh, p, calibrated, pixelSizeMicrons, norm[0], norm[1], norm[2],
-                        restrict, log);
+                        p.channel, rx, ry, rw, rh, p, calibrated, pixelSizeMicrons, restrict, log);
 
                 List<PathObject> objects = FiberObjectBuilder.build(res.fibers, rx, ry, p.downsample,
                         pixelSizeMicrons, roi.getImagePlane(), p.createDetections, fiberClass, restrict,
@@ -158,13 +155,13 @@ public final class FiberTracing {
                     hierarchy.addObjects(objects);
                 }
                 total += objects.size();
-                logger.info("TME-Quant: region ({},{}) {}x{} -> {} {}", rx, ry, rw, rh, objects.size(),
+                logger.info("Fiber Tracing: region ({},{}) {}x{} -> {} {}", rx, ry, rw, rh, objects.size(),
                         p.createDetections ? "detections" : "annotations");
             }
         } catch (FiberSocketClient.FireNotInstalledException ex) {
-            throw new RuntimeException("TME-Quant fiber detection failed: " + ex.getMessage(), ex);
+            throw new RuntimeException("Fiber Tracing fiber detection failed: " + ex.getMessage(), ex);
         } catch (Exception ex) {
-            throw new RuntimeException("TME-Quant fiber detection failed: " + ex.getMessage()
+            throw new RuntimeException("Fiber Tracing fiber detection failed: " + ex.getMessage()
                     + " — is the FIRE server running? (Extensions ▸ Fiber Tracing ▸ Ping fiber server)",
                     ex);
         }
@@ -241,7 +238,7 @@ public final class FiberTracing {
 
     private static void require(ImageData<BufferedImage> imageData) {
         if (imageData == null || imageData.getServer() == null) {
-            throw new IllegalArgumentException("TME-Quant: no image (imageData/server is null).");
+            throw new IllegalArgumentException("Fiber Tracing: no image (imageData/server is null).");
         }
     }
 }

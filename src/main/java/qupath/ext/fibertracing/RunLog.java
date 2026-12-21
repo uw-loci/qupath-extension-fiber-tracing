@@ -16,7 +16,7 @@ import qupath.lib.projects.Project;
 
 /**
  * A lightweight, append-as-you-go run log written into the project directory, so a long
- * TME-Quant run's progress survives even if the server console scrolls away or the run
+ * Fiber Tracing run's progress survives even if the server console scrolls away or the run
  * crashes. Each line is timestamped and flushed immediately.
  *
  * <p>Logs live under {@code <projectDir>/logs/fiber-analysis/}. The dialog pairs a
@@ -126,7 +126,7 @@ final class RunLog {
             Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             RunLog log = new RunLog(w, file);
-            log.raw("=== TME-Quant " + kind + " (client) — "
+            log.raw("=== Fiber Tracing " + kind + " (client) — "
                     + LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) + " ===");
             if (header != null && !header.isBlank()) {
                 for (String line : header.split("\n")) {

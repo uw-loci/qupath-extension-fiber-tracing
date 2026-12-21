@@ -1,5 +1,17 @@
 # Fiber Tracing — Parameters & Normalization (Design Doc 03)
 
+> **Since 0.3.1 the intensity range is fixed.** Every image, region, batch and tile is converted to
+> 8-bit with the range [0, White point], where the White point is a saved setting or, when 0, 5 x
+> the Background threshold (`FiberParams.fixedWhitePoint`). Nothing is taken from the image: the
+> per-region min / 99.5th percentile / bright-collagen 99.9th percentile, the batch-pooled range and
+> the floor described in sections 2-3 below are gone, and so is the Flow tracer's per-tile 99.5th
+> percentile (now the fixed `FLOW_RIDGE_REF`) and ridge mode's per-tile max and auto-threshold (now
+> `RIDGE_REF`, `RIDGE_GAMMA`, `RIDGE_THRESH`). The FIRE density guard warns instead of raising the
+> threshold whenever FIRE runs crash-isolated. Why: a 0.5 % debris streak in one LC-PolScope tile set
+> its white point to 18981 counts against 1658 in its neighbor and cost Flow a third of its traced
+> length (audit 2026-12-20). Sections 2-3 are kept as history.
+
+
 > **The most important design doc.** Most "FIRE returns 0 fibers on a real image" bugs in this
 > project have been a normalization or unit-conversion issue. This file explains exactly how a value
 > the user sets in the dialog becomes the number CT-FIRE sees. All Java references are in

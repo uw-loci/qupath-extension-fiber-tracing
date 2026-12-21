@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.1
+
+**One fixed intensity range for every image.** Before tracing, each region is turned into an 8-bit
+image. Until now its range came from the region itself (its darkest pixel up to a high percentile
+of its own pixels, and in a batch, a range pooled over the images in the batch). So a bright speck
+of debris made a region's collagen dimmer, and the same tissue traced differently depending on
+what else was in the region. On two neighboring LC-PolScope tiles thresholded at the same 398
+counts, a debris streak covering 0.5 % of one tile set its range to 0-18981 against 0-1658 in the
+other, and the Flow tracer lost a third of its traced length there.
+
+Now every image, region, batch and tile uses the same range, **0 to the White point**:
+- New setting **White point** (under the Background threshold). 0, the default, means 5 x the
+  Background threshold, which keeps typical collagen below white (on the test images no collagen
+  pixel clipped); anything brighter, such as debris, clips to white instead of rescaling the rest.
+  The readout under the threshold shows the white point in use.
+- The **Background threshold** stays the same when you open another image (your saved value),
+  instead of resetting to that image's 80th percentile, and it is no longer limited to the range of
+  the current region.
+- The **Flow** tracer's confidence now uses a fixed scale instead of each tile's own 99.5th
+  percentile, and **ridge mode** (experimental) uses a fixed scale and a fixed threshold instead of
+  each tile's maximum and an automatic threshold.
+- **Dense tiles:** when more than 35 % of a tile is above the threshold, FIRE now traces it at your
+  threshold with a warning, instead of quietly raising the threshold for that tile. (FIRE runs in a
+  separate process, so a crash costs only a retry of that tile. When it cannot run separately, the
+  old protection stays.)
+- **Scripting:** `FiberTracing.detectFibers(...)` now uses the Tracer chosen in the dialog (it always
+  ran FIRE), and accepts `tracer` and `whitePoint` overrides.
+
+Results change for every image because the range changed. On the regression image the fiber
+counts moved by up to 10 %; on the hand-traced PDAC box Flow followed 76 of 176 fibers (82 before),
+Centerline 71 (72), FIRE 8 (11). A new regression check traces an image with and without a bright
+debris patch and requires the same fibers away from the patch: it failed on 0.3.0 (119 vs 101
+fibers) and passes now.
+
 ## 0.3.0
 
 **TME Quant is now Fiber Tracing.** The extension offers several fiber tracers (FIRE through LOCI's
