@@ -56,7 +56,7 @@ image"** always does the full tiled run.
 | **Max bend angle** | `thresh_ext` | 70° | Largest turn the tracer may make **at each step**. **Raise to follow curvier/wavier collagen**; lower to keep only straighter fibers. *The most important knob for tortuous collagen.* |
 | **Angle-extend threshold** | `thresh_dang_aextend` | 10° | Largest turn a fiber **end** may take while still being extended through a junction. |
 | **Max link angle** | `thresh_linka` | 30° | How far two fiber ends may differ in direction and still be **joined** into one fiber. Raise to link curvier fibers across gaps; lower for near-straight joins. Pairs with **Link distance**. |
-| **Min fiber length** | `LL1` *(server filter)* | 15 µm | Fibers shorter than this are discarded **after** tracing. Raise to drop noise specks/fragments; lower to keep short fibers. |
+| **Min fiber length** | `LL1` *(server filter)* | 4 µm | Fibers shorter than this are discarded **after** tracing, for every tracer. Raise to drop noise specks/fragments; lower to keep short fibers. Before 0.3.2 the default was 15 µm, which discarded most real fibers in a hand-traced PDAC region (72 % of them were shorter). |
 | **Fiber mode** | `fiber_mode` | Merged fibers | `Merged fibers` joins traced pieces into whole continuous fibers (best for long bundles, most analyses). `Segments` keeps each traced piece separate. |
 
 > **Max link angle vs CT-FIRE.** This control is a deviation-from-straight (0–90°); CT-FIRE's

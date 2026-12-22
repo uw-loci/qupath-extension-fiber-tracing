@@ -180,7 +180,7 @@ public final class FiberSocketPreferences {
     // The micron keys keep the names older versions used; where an old name had no unit, the new
     // micron key starts from the old key's value.
     private static final UnitScopedDouble MIN_LENGTH =
-            UnitScopedDouble.migrated("fibertracing.minLength", "fibertracing.minLengthUm", 15.0);
+            UnitScopedDouble.migrated("fibertracing.minLength", "fibertracing.minLengthUm", 4.0, 15.0);
     private static final UnitScopedDouble SEED_SPACING =
             new UnitScopedDouble("fibertracing.seedSpacingUm", 16.0);
     private static final DoubleProperty SMOOTHING =
@@ -549,8 +549,13 @@ public final class FiberSocketPreferences {
 
         /** As above, with the micron key seeded from an older key that carried no unit. */
         static UnitScopedDouble migrated(String oldKey, String umKey, double dflt) {
-            double old = PathPrefs.createPersistentPreference(oldKey, dflt).get();
-            return new UnitScopedDouble(umKey, old, dflt);
+            return migrated(oldKey, umKey, dflt, dflt);
+        }
+
+        /** As above, with different defaults in microns and in full-resolution pixels. */
+        static UnitScopedDouble migrated(String oldKey, String umKey, double umDefault, double pxDefault) {
+            double old = PathPrefs.createPersistentPreference(oldKey, umDefault).get();
+            return new UnitScopedDouble(umKey, old, pxDefault);
         }
 
         private UnitScopedDouble(String umKey, double umDefault, double pxDefault) {

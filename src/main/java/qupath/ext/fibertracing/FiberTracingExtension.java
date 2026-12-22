@@ -45,7 +45,7 @@ public final class FiberTracingExtension implements QuPathExtension {
         }
         installed = true;
         copyOldPreferences();
-        moveOldLinkingDefaults();
+        moveOldDefaults();
         addMenuItems(qupath);
         registerPreferences(qupath);
         // Cyclic colormaps for angle measurement maps, where 0 and 180 degrees are the SAME
@@ -109,17 +109,19 @@ public final class FiberTracingExtension implements QuPathExtension {
     }
 
     /**
-     * Once: settings still at the former linking defaults (link distance 30, cross-link box 6, in
-     * microns or pixels) are removed so the new defaults apply; values the user changed are kept.
+     * Once: settings still at the former defaults (link distance 30 and cross-link box 6, in microns
+     * or pixels; min fiber length 15 microns) are removed so the new defaults apply. Other values
+     * are kept.
      */
-    private static void moveOldLinkingDefaults() {
+    private static void moveOldDefaults() {
         try {
             var prefs = PathPrefs.getUserPreferences();
-            if (prefs.get("fibertracing.linkDefaults032", null) != null) {
+            if (prefs.get("fibertracing.defaults032", null) != null) {
                 return;
             }
             String[][] old = {{"fibertracing.linkDistanceUm", "30.0"}, {"fibertracing.linkDistanceFullResPx", "30.0"},
-                    {"fibertracing.xlinkBoxUm", "6.0"}, {"fibertracing.xlinkBoxFullResPx", "6.0"}};
+                    {"fibertracing.xlinkBoxUm", "6.0"}, {"fibertracing.xlinkBoxFullResPx", "6.0"},
+                    {"fibertracing.minLength", "15.0"}, {"fibertracing.minLengthUm", "15.0"}};
             int n = 0;
             for (String[] kv : old) {
                 String v = prefs.get(kv[0], null);
@@ -128,13 +130,13 @@ public final class FiberTracingExtension implements QuPathExtension {
                     n++;
                 }
             }
-            prefs.put("fibertracing.linkDefaults032", "true");
+            prefs.put("fibertracing.defaults032", "true");
             prefs.flush();
             if (n > 0) {
-                logger.info("Moved {} linking setting(s) from the former defaults to the new ones", n);
+                logger.info("Moved {} setting(s) from the former defaults to the new ones", n);
             }
         } catch (Exception ex) {
-            logger.warn("Could not update the former linking defaults", ex);
+            logger.warn("Could not update the former defaults", ex);
         }
     }
 

@@ -665,8 +665,7 @@ public final class FiberAnalysisDialog {
             applyStatsToThresholdSpinner(false);
             refreshBackground();
         });
-        // min length default: ~15 um if calibrated, else 30 px
-        double minLenDefaultUserUnit = calibrated ? 15.0 : 30.0;
+        double minLenDefaultUserUnit = calibrated ? 4.0 : 30.0;
         double minLenMaxUserUnit = calibrated ? 1000.0 : 400.0;
         minLenSpinner = spinnerD(1.0, minLenMaxUserUnit, minLenDefaultUserUnit, calibrated ? 1.0 : 5.0);
         // Seed spacing in microns (calibrated) / full-res px: converted to analysed px at
@@ -948,7 +947,8 @@ public final class FiberAnalysisDialog {
         minLenSpinner.setTooltip(ttip(
                 "Fibers shorter than this are discarded after tracing (LL1), in "
                         + "microns (full-resolution pixels on an uncalibrated image)"
-                        + ". Raise to drop noise specks/fragments; lower to keep short fibers."));
+                        + ". Applies to every tracer. Raise to drop noise specks/fragments; lower to keep "
+                        + "short fibers. Default 4 µm."));
         seedSpacingSpinner.setTooltip(ttip(
                 "FIRE tracer only: Centerline does not seed, and Flow seeds every third of the "
                         + "'Parallel fiber distance', so this has no effect on them.\n"
@@ -1309,12 +1309,12 @@ public final class FiberAnalysisDialog {
                 + "where local orientation is at least this strong. HIGHER = only very aligned bundles are "
                 + "cleaned, mixed/random tissue is left alone (safer, keeps more). LOWER = cleans more "
                 + "aggressively but may cut real fibers in weakly-oriented tissue. Default 0.55."));
-        densityCapSpinner.setTooltip(ttip("Density guard: if more than this % of a tile is above the "
-                + "threshold, the server raises the threshold BEFORE tracing to avoid a dense-tile "
-                + "crash — but that DROPS fibers on dense collagen (they fall below the raised "
-                + "threshold). RAISE this for collagen-heavy samples so all of it is traced (worker "
-                + "isolation contains any crash — the tile is skipped, the server survives); LOWER it "
-                + "only if the server is crashing. Default 35%."));
+        densityCapSpinner.setTooltip(ttip("Dense-tile level: when more than this % of a tile is above "
+                + "the threshold, the server logs a warning and traces the tile at your threshold "
+                + "anyway. Only when FIRE cannot run in its own process does it act: the tile then "
+                + "fails, or is traced at a higher threshold if 'Allow adaptive thresholding in dense "
+                + "tiles' is on (Preferences > Fiber Tracing). HIGHER = fewer tiles affected; LOWER = "
+                + "more. Default 35%."));
         seedCapSpinner.setTooltip(ttip("Seed-count guard: if a tile would seed more than this many "
                 + "nucleation points, the server raises Seed spacing before tracing so the extension "
                 + "step stays tractable — but that COARSENS dense tiles (fewer/straighter fibers, and it "
@@ -1324,10 +1324,12 @@ public final class FiberAnalysisDialog {
                 + "connected network bigger than this (measured as the skeleton length of the largest "
                 + "connected piece, in px), FIRE can walk the whole tile from any seed and its linking "
                 + "step has to hold all of it — the tile then runs to the timeout and returns nothing. "
-                + "The server raises the threshold BEFORE tracing until the web breaks apart. Tiles that "
+                + "Such a tile fails at once and is reported at the end of the run; with 'Allow adaptive "
+                + "thresholding in dense tiles' on (Preferences > Fiber Tracing) the server raises its "
+                + "threshold until the web breaks apart instead. Tiles that "
                 + "trace normally measure 8k–105k here; tiles that time out measure 340k+. RAISE it to "
-                + "intervene less (and risk timeouts); LOWER it to intervene sooner, at the cost of "
-                + "dropping fibers below the raised threshold. 0 disables. Default 200000. Note the "
+                + "intervene less (and risk timeouts); LOWER it to intervene sooner. 0 disables. "
+                + "Default 200000. Note the "
                 + "Centerline tracer has no linking step, so this guard never applies to it."));
         fireTimeoutSpinner.setTooltip(ttip("Per-tile FIRE time limit (seconds). A tile that exceeds it "
                 + "is skipped (the worker respawns, the server stays up). Default 180."));
@@ -2075,8 +2077,10 @@ public final class FiberAnalysisDialog {
                 + "tiles' in Preferences > Fiber Tracing to let those tiles trace at a higher "
                 + "threshold instead (their results then differ from the other tiles).");
         body.setWrapText(true);
-        body.setMaxWidth(520);
+        body.setPrefWidth(520);
+        body.setMinHeight(Region.USE_PREF_SIZE);
         a.getDialogPane().setContent(body);
+        a.getDialogPane().setPrefWidth(600);
         a.show();
     }
 

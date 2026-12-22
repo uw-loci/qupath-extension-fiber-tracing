@@ -1918,10 +1918,8 @@ _WEB_HINT = (
     "extension step can walk the whole tile from any seed and its linking step has to hold all of "
     "it at once. Raising 'Seed spacing' does NOT help (the walk, not the seed count, is the cost) "
     "and raising 'Downsample' makes it WORSE (it merges the gaps that still separate the strands). "
-    "What does help, in order: raise the 'Background threshold' until the web breaks apart, switch "
-    "the Tracer to 'Centerline (medial axis)' (it has no linking step, so a web costs it nothing), "
-    "or check the image's upper normalization bound -- a web like this is usually a SATURATED tile "
-    "whose blown-out collagen edges have fused into one network."
+    "What does help: raise the 'Background threshold' until the web breaks apart, or switch the "
+    "Tracer to 'Flow' or 'Centerline' (they have no linking step, so a web costs them nothing)."
 )
 
 
@@ -2790,7 +2788,8 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     DENSITY_CAP = _cfg(meta, "density_cap", "FIBER_TRACING_DENSITY_CAP", 0.35)
     # "Allow adaptive thresholding in dense tiles" (Preferences > Fiber Tracing). Off: a tile FIRE
     # cannot trace at the user's threshold fails and is reported; on: its threshold is raised.
-    adaptive = bool(meta.get("adaptive_dense", (meta.get("overrides") or {}).get("adaptive_dense", False)))
+    # Clients older than 0.3.2 do not send it and cannot warn about failures: they keep the raise.
+    adaptive = bool(meta.get("adaptive_dense", True))
     guard_frac = frac_above
     guarded = False
     dense = (not raw_mode) and (not use_centerline) and (not use_flow) and frac_above > DENSITY_CAP

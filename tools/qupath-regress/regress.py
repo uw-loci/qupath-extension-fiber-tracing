@@ -419,7 +419,7 @@ def s_tacs(q):
 
 
 def s_batch_two_images(q):
-    """Batch over two project images (inside annotations): both get fibers, one global scale."""
+    """Batch over two project images (inside annotations): both get fibers, one fixed intensity range."""
     proj = os.path.join(CONFIG["workdir"], "proj2")
     q.groovy(f'''import qupath.lib.projects.Projects
 import qupath.lib.images.servers.ImageServers
@@ -471,7 +471,7 @@ return groovy.json.JsonOutput.toJson(p.getImageList().collectEntries { e ->
     # One global scale: every region's norm= line in the run's own log (not QuPath's) must carry
     # the same intensity mapping; only the region differs.
     logs = sorted(glob.glob(os.path.join(proj, "logs", "fiber-analysis", "*-client.txt")))
-    keys = ("normLo", "normHi", "serverNormHi", "thresh_im2")
+    keys = ("normLo", "whitePoint", "serverNormHi", "thresh_im2")
     norms = []
     for l in (open(logs[-1], errors="replace").read().splitlines() if logs else []):
         if " r" in l and ": norm=" in l:
