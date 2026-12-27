@@ -2073,6 +2073,10 @@ public final class FiberAnalysisDialog {
         return ridgeCheck != null && ridgeCheck.isSelected();
     }
 
+    private String tracerKey() {
+        return FiberParams.tracerKey(tracerCombo == null ? null : tracerCombo.getValue());
+    }
+
     /** The run checks for a run on the open image. */
     private List<RunChecks.Finding> checkOpenImage(AnalyzeResult res) {
         RunChecks.Settings s = RunCheckPreferences.settings();
@@ -2080,7 +2084,8 @@ public final class FiberAnalysisDialog {
         RunChecks.ImageKind kind = TracingChecks.kindOf(qupath.getImageData(), server, chosenChannel());
         TracingChecks.rememberThreshold(currentThresholdNative(), kind, name);
         List<RunChecks.Finding> out = new ArrayList<>(
-                TracingChecks.region(name, res.measure, ridgeOn(), res.fibers, s));
+                TracingChecks.region(name, res.measure, ridgeOn(), tracerKey(), res.fibers, s,
+                        RunCheckPreferences.whitePointShare()));
         out.addAll(TracingChecks.kinds(currentThresholdNative(), java.util.Map.of(name, kind), s));
         out.add(TracingChecks.notChecked(RunChecks.Guard.MIXED_BATCH, name, "one image", s));
         return out;
@@ -4235,7 +4240,8 @@ public final class FiberAnalysisDialog {
                                         runLog.line(rTag + ": " + m);
                                     });
                             findings.addAll(TracingChecks.region(regs.size() > 1 ? rTag : nm, res.measure,
-                                    ridgeOn(), res.fibers, checkSettings));
+                                    ridgeOn(), tracerKey(), res.fibers, checkSettings,
+                                    RunCheckPreferences.whitePointShare()));
                             kinds.put(nm, TracingChecks.kindOf(id, srv, channel));
                             pixelSizes.put(nm, calibrated ? pixelSizeMicrons * downsample : Double.NaN);
                             settingKeys.put(nm, calibrated ? "microns" : "pixels");

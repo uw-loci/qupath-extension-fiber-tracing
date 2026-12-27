@@ -173,7 +173,8 @@ public final class FiberTracing {
                 }
                 total += objects.size();
                 findings.addAll(TracingChecks.region(regions.size() > 1 ? image + " region " + region : image,
-                        res.measure, ridge, res.fibers, checkSettings));
+                        res.measure, ridge, p.tracer, res.fibers, checkSettings,
+                        RunCheckPreferences.whitePointShare()));
                 if (res.failedTiles > 0) {
                     logger.warn("Fiber Tracing: {} of {} tile(s) in region ({},{}) {}x{} failed (too dense or too "
                             + "connected to trace at this threshold) and have no fibers. Raise the Background "

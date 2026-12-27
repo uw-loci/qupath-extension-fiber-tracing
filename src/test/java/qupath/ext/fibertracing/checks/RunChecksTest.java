@@ -159,7 +159,9 @@ class RunChecksTest {
         // Windows without an alignment or without fibers are not counted.
         Finding mixed = RunChecks.fewFibers("img", new double[] {Double.NaN, 0.9, 0.2}, new double[] {50, 5, 0}, ON);
         assertEquals(0.0, mixed.value(), 1e-9);
-        assertEquals("0 of 1", mixed.note());
+        assertTrue(mixed.note().startsWith("0 of 1;"), mixed.note());
+        // The note says how many fibers a piece usually holds, so the user knows to use larger windows.
+        assertEquals("2 of 3; usually 5 fibers each, where random directions reach 0.77", sparse.note());
     }
 
     @Test
@@ -180,6 +182,20 @@ class RunChecksTest {
         assertTrue(out.get(1).note().contains("channel SHG vs Retardance"));
         assertTrue(out.get(1).note().contains("pixel type UINT8 vs UINT16"));
         assertTrue(out.get(1).note().contains("ref.tif"));
+    }
+
+    @Test
+    void anUnsetImageTypeIsNotADifference() {
+        // QuPath sets the type when an image is first opened; a batch reads images never opened.
+        ImageKind ref = new ImageKind("Retardance", "UINT16", "FLUORESCENCE");
+        Map<String, ImageKind> images = new LinkedHashMap<>();
+        images.put("never opened", new ImageKind("Retardance", "UINT16", "UNSET"));
+        images.put("no type", new ImageKind("Retardance", "UINT16", null));
+        images.put("brightfield", new ImageKind("Retardance", "UINT16", "BRIGHTFIELD_OTHER"));
+        List<Finding> out = RunChecks.wrongImage(ref, "ref.tif", images, ON);
+        assertEquals(Status.PASSED, out.get(0).status());
+        assertEquals(Status.PASSED, out.get(1).status());
+        assertEquals(Status.FIRED, out.get(2).status());
     }
 
     @Test

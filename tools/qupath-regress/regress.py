@@ -726,7 +726,7 @@ fx {{ qupath.setProject(p); qupath.openImageEntry(p.getImageList()[0]) }}; retur
                 continue
             fired = sorted(c["guard"] for c in recs[0]["checks"] if c["fired"])
             codes = sorted(c["guard"] for c in recs[0]["checks"])
-            if codes != sorted(["G1", "G2", "BG", "G3", "G4", "G5", "G6", "G7", "G8"]):
+            if codes != sorted(["G1", "G2", "BG", "G3", "G4", "G4", "G5", "G6", "G7", "G8"]):
                 fails.append(f"checks {state}: record holds {codes}")
             if state == "true" and ("G4" not in fired or len(shown) != 1 or "Clipped collagen (G4)" not in shown[0]):
                 fails.append(f"checks on: fired {fired}, windows {shown}")
@@ -735,7 +735,16 @@ fx {{ qupath.setProject(p); qupath.openImageEntry(p.getImageList()[0]) }}; retur
         if fp.get("true") != fp.get("false"):
             fails.append(f"the checks changed the fibers: {diff(fp.get('true'), fp.get('false'))}")
         master("true")
-        mark = log_mark()
+        # The same clipping with Centerline: its traces do not depend on the White point.
+        set_controls(q, CENTERLINE)
+        before = len(run_records(proj))
+        apply_dialog(q)
+        time.sleep(1)
+        g4 = [c["status"] for r in run_records(proj)[before:] for c in r["checks"] if c["guard"] == "G4"]
+        if sorted(g4) != ["not_checked", "passed"] or any("(G4)" in w for w in warnings(q)):
+            fails.append(f"Centerline: G4 is {g4}, expected saturation passed and White point not checked")
+        close_warnings(q)
+        set_controls(q, FLOW)
         q.call("qupath_click", text="Preview fibers  ▶", window=DIALOG)
         time.sleep(1)
         q.call("qupath_wait", text="fibers in 1 preview tile", window=DIALOG, timeout_s=300)

@@ -26,7 +26,8 @@ public final class RegionMeasure {
     private long zonePx;
     private long emptyPx;
     private long fiberPx;
-    private long clippedPx;
+    private long whitePx;
+    private long saturatedPx;
 
     /**
      * @param regionW    region width in analysis pixels
@@ -76,7 +77,8 @@ public final class RegionMeasure {
         long z = 0;
         long e = 0;
         long f = 0;
-        long c = 0;
+        long wh = 0;
+        long sat = 0;
         for (int y = Math.max(coreY0, tileY); y < Math.min(coreY1, tileY + h); y++) {
             for (int x = Math.max(coreX0, tileX); x < Math.min(coreX1, tileX + w); x++) {
                 int i = (y - tileY) * w + (x - tileX);
@@ -96,8 +98,11 @@ public final class RegionMeasure {
                 local[bin]++;
                 if (v >= cut) {
                     f++;
-                    if (v >= whitePoint || v >= typeMax) {
-                        c++;
+                    if (v >= whitePoint) {
+                        wh++;
+                    }
+                    if (v >= typeMax) {
+                        sat++;
                     }
                 }
             }
@@ -112,7 +117,8 @@ public final class RegionMeasure {
             zonePx += z;
             emptyPx += e;
             fiberPx += f;
-            clippedPx += c;
+            whitePx += wh;
+            saturatedPx += sat;
         }
     }
 
@@ -157,8 +163,13 @@ public final class RegionMeasure {
         return fiberPx;
     }
 
-    /** @return fiber pixels at or above the white point or the pixel type's largest value */
-    public synchronized long clippedPixels() {
-        return clippedPx;
+    /** @return fiber pixels at or above the white point */
+    public synchronized long whitePixels() {
+        return whitePx;
+    }
+
+    /** @return fiber pixels at the pixel type's largest value */
+    public synchronized long saturatedPixels() {
+        return saturatedPx;
     }
 }

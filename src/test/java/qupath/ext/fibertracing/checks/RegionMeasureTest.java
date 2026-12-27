@@ -61,7 +61,7 @@ class RegionMeasureTest {
         assertEquals(whole.zonePixels(), tiled.zonePixels());
         assertEquals(whole.emptyPixels(), tiled.emptyPixels());
         assertEquals(whole.fiberPixels(), tiled.fiberPixels());
-        assertEquals(whole.clippedPixels(), tiled.clippedPixels());
+        assertEquals(whole.whitePixels(), tiled.whitePixels());
         assertArrayEquals(whole.histogram().counts(), tiled.histogram().counts());
     }
 
@@ -76,7 +76,8 @@ class RegionMeasureTest {
         }
         RegionMeasure m = measure(a, null, 1000, 0);
         assertEquals(fiber, m.fiberPixels());
-        assertEquals(clipped, m.clippedPixels());
+        assertEquals(clipped, m.whitePixels());
+        assertEquals(0, m.saturatedPixels());
         // Whole 16 px blocks inside x 90-149, y 40-169: x 96-143 (3), y 48-159 (7). The 10 rows below
         // are a partial block and never count.
         assertEquals(3 * 7 * 256, m.emptyPixels());
@@ -96,11 +97,12 @@ class RegionMeasureTest {
     }
 
     @Test
-    void saturatedPixelsCountAsClippedBelowTheWhitePoint() {
+    void saturationAndTheWhitePointAreCountedSeparately() {
         RegionMeasure m = new RegionMeasure(4, 1, 100, 1000, 255, true);
         double[] v = {50, 150, 255, 255};
         m.add(v, new boolean[] {true, true, true, true}, null, 4, 1, 0, 0, 0, 4, 0, 1);
         assertEquals(3, m.fiberPixels());
-        assertEquals(2, m.clippedPixels());
+        assertEquals(2, m.saturatedPixels());
+        assertEquals(0, m.whitePixels());
     }
 }
