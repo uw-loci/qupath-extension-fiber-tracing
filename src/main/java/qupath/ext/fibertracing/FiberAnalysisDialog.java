@@ -25,7 +25,6 @@ import javafx.scene.control.Hyperlink;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.Alert;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
@@ -43,6 +42,8 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import qupath.fx.dialogs.Dialogs;
+import qupath.ext.fibertracing.checks.RegionMeasure;
+import qupath.ext.fibertracing.checks.RunChecks;
 import qupath.lib.common.ColorTools;
 import qupath.lib.geom.Point2;
 import qupath.lib.gui.QuPathGUI;
@@ -270,6 +271,10 @@ public final class FiberAnalysisDialog {
     private Stage suggestStage;
     private Stage dialogStage;
     private int lastFailedTiles = 0;
+    /** Counts of the running analysis for the run checks; null when the checks are off. */
+    private volatile RegionMeasure runMeasure;
+    /** Run-check findings of the last preview, for a commit that reuses it. */
+    private List<RunChecks.Finding> lastFindings = List.of();
     private int lastTileCount = 0;
     private List<AggResult> suggestResults;
     private List<Piece> suggestPieces;
@@ -2058,30 +2063,27 @@ public final class FiberAnalysisDialog {
 
     // ---- global intensity stats (native units) for consistent scaling + threshold ----
 
-    /**
-     * Non-blocking warning at the end of a run that some tiles failed and have no fibers.
-     *
-     * @param what which tiles, e.g. "3 of 40 tile(s)"
-     */
-    private void showFailedTilesWarning(String what) {
-        Alert a = new Alert(Alert.AlertType.WARNING);
-        if (dialogStage != null) {
-            a.initOwner(dialogStage);
-        }
-        a.initModality(Modality.NONE);
-        a.setTitle(TITLE + " - Warning");
-        a.setHeaderText("Some tiles failed and have no fibers");
-        Label body = new Label(what + " could not be traced at this threshold (too dense or too "
-                + "connected for FIRE, or FIRE crashed on them). Their area has no fibers.\n\n"
-                + "Raise the Background threshold, or turn on 'Allow adaptive thresholding in dense "
-                + "tiles' in Preferences > Fiber Tracing to let those tiles trace at a higher "
-                + "threshold instead (their results then differ from the other tiles).");
-        body.setWrapText(true);
-        body.setPrefWidth(520);
-        body.setMinHeight(Region.USE_PREF_SIZE);
-        a.getDialogPane().setContent(body);
-        a.getDialogPane().setPrefWidth(600);
-        a.show();
+    /** Counts for the run checks; null when they are off, and for the second pass of a two-pass run. */
+    private RegionMeasure newRunMeasure(int wAnalysedPx, int hAnalysedPx) {
+        return thresholdOverrideNative != null ? null : TracingChecks.newMeasure(
+                server, wAnalysedPx, hAnalysedPx, currentThresholdNative(), whitePointNative());
+    }
+
+    private boolean ridgeOn() {
+        return ridgeCheck != null && ridgeCheck.isSelected();
+    }
+
+    /** The run checks for a run on the open image. */
+    private List<RunChecks.Finding> checkOpenImage(AnalyzeResult res) {
+        RunChecks.Settings s = RunCheckPreferences.settings();
+        String name = server.getMetadata().getName();
+        RunChecks.ImageKind kind = TracingChecks.kindOf(qupath.getImageData(), server, chosenChannel());
+        TracingChecks.rememberThreshold(currentThresholdNative(), kind, name);
+        List<RunChecks.Finding> out = new ArrayList<>(
+                TracingChecks.region(name, res.measure, ridgeOn(), res.fibers, s));
+        out.addAll(TracingChecks.kinds(currentThresholdNative(), java.util.Map.of(name, kind), s));
+        out.add(TracingChecks.notChecked(RunChecks.Guard.MIXED_BATCH, name, "one image", s));
+        return out;
     }
 
     /** Read a whole-region sample of the channel and compute its stats. */
@@ -3281,6 +3283,12 @@ public final class FiberAnalysisDialog {
                         ? analyzeRegion(channel, downsample, tacs, boundary, extra, status, previewSink)
                         : analyzeOneTile(channel, downsample, extra, status);
                 previewLog.line(diagnostics(res).trim());
+                List<RunChecks.Finding> findings = checkOpenImage(res);
+                String checkText = TracingChecks.message(findings);
+                if (checkText != null) {
+                    previewLog.line("Run checks:\n" + checkText);
+                }
+                lastFindings = findings;
                 lastFibers = res.fibers;
                 lastFailedTiles = res.failedTiles;
                 lastTileCount = res.tiles;
@@ -3304,7 +3312,7 @@ public final class FiberAnalysisDialog {
                 final int n = res.fibers.size();
                 final int ntiles = res.tiles;
                 final boolean whole = wholeRegion;
-                final String diag = diagnostics(res);
+                final String diag = diagnostics(res) + TracingChecks.brief(findings);
                 Platform.runLater(() -> {
                     lastBgGray = bgGray;
                     lastBgWhitePointNative = bgWhitePointNative;
@@ -4056,6 +4064,8 @@ public final class FiberAnalysisDialog {
         // norm= line as it starts, or the block reads as a reproduction recipe and is the wrong one.
         final String batchNote = "batch=true (the norm= line above is the launch dialog's region; "
                 + "each region's actual norm= is logged as it starts)";
+        TracingChecks.rememberThreshold(currentThresholdNative(),
+                TracingChecks.kindOf(qupath.getImageData(), server, channel), server.getMetadata().getName());
         RunLog.appendRunIndex(logDir, logStamp, batchRunId, runSettingsBlock() + "\n" + batchNote);
         final RunLog runLog = RunLog.open(logDir, "fiber-run-" + logStamp + "-client.txt", "Batch",
                 String.join("\n", runSettingsBlock(), batchNote,
@@ -4071,6 +4081,11 @@ public final class FiberAnalysisDialog {
         new Thread(() -> {
             int totalFibers = 0, imagesDone = 0, batchFailedTiles = 0;
             List<String> batchFailedImages = new ArrayList<>();
+            final RunChecks.Settings checkSettings = RunCheckPreferences.settings();
+            List<RunChecks.Finding> findings = new ArrayList<>();
+            java.util.Map<String, RunChecks.ImageKind> kinds = new java.util.LinkedHashMap<>();
+            java.util.Map<String, Double> pixelSizes = new java.util.LinkedHashMap<>();
+            java.util.Map<String, String> settingKeys = new java.util.LinkedHashMap<>();
             try {
                 setBusy(true, "Batch analysis running…");
                 // --- Pre-run target check (annotation modes): count matching area annotations per
@@ -4219,6 +4234,11 @@ public final class FiberAnalysisDialog {
                                         prog.detail(si, m);
                                         runLog.line(rTag + ": " + m);
                                     });
+                            findings.addAll(TracingChecks.region(regs.size() > 1 ? rTag : nm, res.measure,
+                                    ridgeOn(), res.fibers, checkSettings));
+                            kinds.put(nm, TracingChecks.kindOf(id, srv, channel));
+                            pixelSizes.put(nm, calibrated ? pixelSizeMicrons * downsample : Double.NaN);
+                            settingKeys.put(nm, calibrated ? "microns" : "pixels");
                             if (res.failedTiles > 0) {
                                 batchFailedTiles += res.failedTiles;
                                 batchFailedImages.add(rTag + " (" + res.failedTiles + " tile(s))");
@@ -4268,6 +4288,14 @@ public final class FiberAnalysisDialog {
                 prog.done(overall, tilesDone.get() + " / " + Math.max(totalTiles, tilesDone.get())
                         + " tiles");
                 final int fc = totalFibers, ic = imagesDone, n = entries.size();
+                findings.addAll(TracingChecks.kinds(currentThresholdNative(), kinds, checkSettings));
+                findings.add(kinds.size() > 1 ? RunChecks.mixedBatch(pixelSizes, settingKeys, checkSettings)
+                        : TracingChecks.notChecked(RunChecks.Guard.MIXED_BATCH, "batch", "fewer than two images",
+                                checkSettings));
+                final String checkText = TracingChecks.finish(findings, checkSettings, logDir, logStamp, batchRunId);
+                if (checkText != null) {
+                    runLog.line("Run checks:\n" + checkText);
+                }
                 final int bft = batchFailedTiles;
                 final String bfi = String.join(", ", batchFailedImages);
                 final boolean stopped = batchCancel.get();
@@ -4283,9 +4311,8 @@ public final class FiberAnalysisDialog {
                     Dialogs.showInfoNotification(TITLE, ic + " / " + n
                             + " image(s) processed, " + fc + " fibers written. Use 'Reload data' to "
                             + "refresh the open image if it was one of them.");
-                    if (bft > 0) {
-                        showFailedTilesWarning(bft + " tile(s) in: " + bfi);
-                    }
+                    RunWarnings.show(dialogStage, TITLE + " - Warning",
+                            bft > 0 ? bft + " tile(s) in: " + bfi : null, checkText);
                 });
             } catch (Exception ex) {
                 if (ex instanceof FiberSocketClient.FireNotInstalledException) {
@@ -5463,8 +5490,9 @@ public final class FiberAnalysisDialog {
         }
         BufferedImage gray = ChannelExtractor.toGray(region, channel, normLoNative, serverNormHiNative());
         // Restrict-to-object: zero pixels outside the run's ROI so FIRE never nucleates outside it.
+        BufferedImage roiMask = null;
         if (runRestrictRoi != null) {
-            BufferedImage roiMask = MaskRasterizer.rasterise(
+            roiMask = MaskRasterizer.rasterise(
                     runRestrictRoi, tile.fullX, tile.fullY, d, gray.getWidth(), gray.getHeight());
             applyMask(gray, roiMask);
         }
@@ -5474,6 +5502,8 @@ public final class FiberAnalysisDialog {
         BufferedImage excludeMask = exclusionSection == null ? null
                 : exclusionSection.maskForTile(tile.fullX, tile.fullY, d,
                         gray.getWidth(), gray.getHeight(), pixelSizeMicrons);
+        TracingChecks.addTile(runMeasure, region, channel, roiMask, excludeMask, (int) tile.ox, (int) tile.oy,
+                tile.coreX0, tile.coreX1, tile.coreY0, tile.coreY1);
         FiberSocketClient.AnalyzeResponse resp = client.analyze(gray, detMeta, null, excludeMask);
         if (resp == null || !resp.ok) {
             return resp; // caller decides (skip the tile); null = no response
@@ -5541,6 +5571,7 @@ public final class FiberAnalysisDialog {
         List<FiberSocketClient.Fiber> merged = stitchUnion(union, d, status);
         AnalyzeResult r = new AnalyzeResult(merged, a.backend, a.tiles + b.tiles);
         r.failedTiles = a.failedTiles + b.failedTiles;
+        r.measure = a.measure; // the checks describe the main threshold
         r.autoRaisedTiles = a.autoRaisedTiles + b.autoRaisedTiles;
         r.nTraced = a.nTraced + b.nTraced;
         r.nLengthDropped = a.nLengthDropped + b.nLengthDropped;
@@ -5577,6 +5608,7 @@ public final class FiberAnalysisDialog {
         int rwA = (int) Math.ceil(rw / d);
         int rhA = (int) Math.ceil(rh / d);
         List<Tile> tiles = computeTiles(rwA, rhA, d);
+        runMeasure = newRunMeasure(rwA, rhA);
         String detMeta = buildMeta(d, false, extra); // detection never sends a mask
         logger.info("Analyze WHOLE region: ch={} downsample={} threshold={}(im2={}) region={}x{}@({},{}) "
                 + "-> {} analyzed px -> {} tile(s), tacs={}",
@@ -5742,6 +5774,7 @@ public final class FiberAnalysisDialog {
         }
         AnalyzeResult ar = new AnalyzeResult(finalFibers, backend[0], tiles.size());
         ar.failedTiles = failedTiles;
+        ar.measure = runMeasure;
         ar.autoRaisedTiles = autoRaisedTiles;
         ar.nTraced = totalTraced;
         ar.nLengthDropped = totalLenDropped;
@@ -5888,6 +5921,7 @@ public final class FiberAnalysisDialog {
                 + "tile {}/{} full=({},{}) {}x{}",
                 channel, d, thresholdSpinner.getValue(), threshIm2(), idx + 1, tiles.size(),
                 tl.fullX, tl.fullY, tl.fullW, tl.fullH);
+        runMeasure = newRunMeasure(rwA, rhA);
         status.accept("Detecting one preview tile...");
         String detMeta = buildMeta(d, false, extra);
         // Log the exact overrides FIRE receives (incl. any 'Extra params (JSON)' the user added)
@@ -5902,6 +5936,7 @@ public final class FiberAnalysisDialog {
             // The single preview tile failed (too dense even after auto-coarsening).
             AnalyzeResult ar = new AnalyzeResult(new ArrayList<>(), backend[0], 1);
             ar.failedTiles = 1;
+            ar.measure = runMeasure;
             return ar;
         }
         List<FiberSocketClient.Fiber> out =
@@ -5917,6 +5952,7 @@ public final class FiberAnalysisDialog {
         ar.nLengthDropped = resp.nLengthDropped != null ? resp.nLengthDropped : 0;
         ar.nWidthDropped = resp.nWidthDropped != null ? resp.nWidthDropped : 0;
         ar.minLengthAnalysedPx = resp.minLengthPx != null ? resp.minLengthPx : 0;
+        ar.measure = runMeasure;
         return ar;
     }
 
@@ -6176,6 +6212,7 @@ public final class FiberAnalysisDialog {
         final String backend;
         final int tiles;
         // Diagnostics aggregated across tiles, for explaining a low/zero count.
+        RegionMeasure measure;     // counts for the run checks, null when they are off
         int failedTiles = 0;       // tiles too dense even after auto-coarsening
         int autoRaisedTiles = 0;   // tiles recovered by auto-raising seed spacing
         int nTraced = 0;           // fibers FIRE traced before the Min-length filter
@@ -7258,7 +7295,9 @@ public final class FiberAnalysisDialog {
                 final List<FiberSocketClient.Fiber> fibers;
                 final double d;
                 final int failedTiles, tileCount;
+                final List<RunChecks.Finding> findings;
                 if (canReuse) {
+                    findings = lastFindings;
                     fibers = lastFibers;
                     d = lastDownsample;
                     failedTiles = lastFailedTiles;
@@ -7277,6 +7316,7 @@ public final class FiberAnalysisDialog {
                     d = downsample;
                     failedTiles = res.failedTiles;
                     tileCount = res.tiles;
+                    findings = checkOpenImage(res);
                 }
                 Platform.runLater(() -> {
                     // Drop the transient live-preview overlay; the cleaned-up final set below
@@ -7335,6 +7375,14 @@ public final class FiberAnalysisDialog {
                     String msg = objects.size() + " fibers added"
                             + (removed > 0 ? " (" + removed + " prior removed)" : "") + ".";
                     runLog.line("DONE: " + msg);
+                    if (failedTiles > 0) {
+                        runLog.line("WARNING: " + failedTiles + " of " + tileCount + " tile(s) failed.");
+                    }
+                    String checkText = TracingChecks.finish(findings, RunCheckPreferences.settings(), logDir,
+                            logStamp, areaRunId);
+                    if (checkText != null) {
+                        runLog.line("Run checks:\n" + checkText);
+                    }
                     runLog.close();
                     runServerLogDir = null;
                     runServerLogFile = null;
@@ -7343,11 +7391,8 @@ public final class FiberAnalysisDialog {
                     }
                     setBusy(false, msg);
                     Dialogs.showInfoNotification(TITLE, msg);
-                    if (failedTiles > 0) {
-                        runLog.line("WARNING: " + failedTiles + " of " + tileCount + " tile(s) failed.");
-                        showFailedTilesWarning(failedTiles + " of " + Math.max(tileCount, failedTiles)
-                                + " tile(s)");
-                    }
+                    RunWarnings.show(dialogStage, TITLE + " - Warning", failedTiles > 0
+                            ? failedTiles + " of " + Math.max(tileCount, failedTiles) + " tile(s)" : null, checkText);
                     // Keep the window open. If we retargeted to a new region, refresh the
                     // preview so the dialog reflects the region just committed.
                     if (regionChanged) {

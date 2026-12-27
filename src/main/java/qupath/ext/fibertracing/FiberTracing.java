@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import qupath.ext.fibertracing.checks.RunChecks;
 import qupath.lib.common.ColorTools;
 import qupath.lib.images.ImageData;
 import qupath.lib.images.servers.ImageServer;
@@ -114,6 +115,16 @@ public final class FiberTracing {
 
     // --- Core ------------------------------------------------------------------------------------
 
+    /** The open project's log folder, or null without a project or with project logs switched off. */
+    private static java.nio.file.Path scriptLogDir() {
+        try {
+            return FiberSocketPreferences.logToProjectProperty().get()
+                    ? RunLog.projectLogDir(qupath.lib.scripting.QP.getProject()) : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
     private static int runOnRegions(ImageData<BufferedImage> imageData, Map<String, Object> overrides,
             List<ROI> regions, Consumer<String> log) {
         ImageServer<BufferedImage> server = imageData.getServer();
@@ -132,8 +143,14 @@ public final class FiberTracing {
         }
         PathClass fiberClass = PathClass.fromString("Fiber", ColorTools.packRGB(0, 220, 0));
         int total = 0;
+        var checkSettings = RunCheckPreferences.settings();
+        List<RunChecks.Finding> findings = new ArrayList<>();
+        String image = server.getMetadata().getName();
+        boolean ridge = p.extraJson != null && p.extraJson.contains("ridge_enable");
         try {
+            int region = 0;
             for (ROI roi : regions) {
+                region++;
                 int rx = Math.max(0, (int) Math.floor(roi.getBoundsX()));
                 int ry = Math.max(0, (int) Math.floor(roi.getBoundsY()));
                 int rw = Math.min(server.getWidth() - rx, (int) Math.ceil(roi.getBoundsWidth()));
@@ -155,6 +172,8 @@ public final class FiberTracing {
                     hierarchy.addObjects(objects);
                 }
                 total += objects.size();
+                findings.addAll(TracingChecks.region(regions.size() > 1 ? image + " region " + region : image,
+                        res.measure, ridge, res.fibers, checkSettings));
                 if (res.failedTiles > 0) {
                     logger.warn("Fiber Tracing: {} of {} tile(s) in region ({},{}) {}x{} failed (too dense or too "
                             + "connected to trace at this threshold) and have no fibers. Raise the Background "
@@ -171,6 +190,10 @@ public final class FiberTracing {
                     + " — is the FIRE server running? (Extensions ▸ Fiber Tracing ▸ Ping fiber server)",
                     ex);
         }
+        findings.addAll(TracingChecks.kinds(p.thresholdNative,
+                Map.of(image, TracingChecks.kindOf(imageData, server, p.channel)), checkSettings));
+        findings.add(TracingChecks.notChecked(RunChecks.Guard.MIXED_BATCH, image, "one image", checkSettings));
+        TracingChecks.finish(findings, checkSettings, scriptLogDir(), RunLog.stamp(), 0);
         return total;
     }
 

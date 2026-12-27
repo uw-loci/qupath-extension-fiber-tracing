@@ -55,6 +55,29 @@ final class RunLog {
     private static final DateTimeFormatter DAY_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     /**
+     * Append a run's checks to {@code runs.json}, as a second line with the same run_id: the first
+     * line is written when the run starts, the checks are known when it ends.
+     *
+     * @param dir    log folder, or null to do nothing
+     * @param stamp  the run's stamp
+     * @param runId  the run's ID
+     * @param checks the checks block, as JSON
+     */
+    static void appendRunChecks(Path dir, String stamp, double runId, String checks) {
+        if (dir == null) {
+            return;
+        }
+        try {
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve("runs.json"), "{\"run_id\":" + String.format("%.0f", runId)
+                            + ",\"stamp\":\"" + stamp + "\",\"checks\":" + checks + "}\n",
+                    StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            logger.warn("Could not append the run checks to runs.json: {}", e.getMessage());
+        }
+    }
+
+    /**
      * Append one run to {@code runs.json} beside the logs: a machine-readable index from the
      * numeric "Run ID" measurement stamped on every object to that run's settings and log files.
      *

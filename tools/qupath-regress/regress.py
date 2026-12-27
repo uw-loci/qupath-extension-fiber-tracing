@@ -468,6 +468,12 @@ return groovy.json.JsonOutput.toJson(p.getImageList().collectEntries { e ->
     fails = []
     if any(v == 0 for v in counts.values()) or len(counts) != 2:
         fails.append(f"per-image fiber counts {counts}")
+    # Two regions of one image are the same kind and scale, though only one of them was ever opened.
+    recs = run_records(proj)
+    wrong = [(c["guard"], c["subject"]) for c in (recs[-1]["checks"] if recs else []) if c["guard"] in ("G3", "G8")
+             and c["status"] != "passed"]
+    if not recs or wrong:
+        fails.append(f"run checks on a uniform batch: {len(recs)} record(s), not passed: {wrong}")
     # One global scale: every region's norm= line in the run's own log (not QuPath's) must carry
     # the same intensity mapping; only the region differs.
     logs = sorted(glob.glob(os.path.join(proj, "logs", "fiber-analysis", "*-client.txt")))
@@ -626,8 +632,24 @@ def s_large_postprocess(q):
     return fp, fails
 
 
-WINDOWS = '''return fx { javafx.stage.Window.windows.findAll { it instanceof javafx.stage.Stage && it.showing }
-    .collect { it.title ?: "" }.join("\\n") }'''
+WARNING_TEXTS = '''def ws = fx { javafx.stage.Window.windows.findAll { it instanceof javafx.stage.Stage && it.showing && it.title?.endsWith("- Warning") } }
+return groovy.json.JsonOutput.toJson(fx { ws.collect { w -> w.scene.root.lookupAll(".label").collect { it.text }.unique().join("\\n") } })'''
+
+
+def warnings(q):
+    """Text of every end-of-run warning window now open."""
+    return json.loads(q.groovy(WARNING_TEXTS)[0])
+
+
+def failed_tiles_warning(q):
+    return [t for t in warnings(q) if "tiles failed" in t]
+
+
+def close_warnings(q):
+    q.groovy('''fx { javafx.stage.Window.windows.findAll { it instanceof javafx.stage.Stage && it.title?.endsWith("- Warning") }.each { it.close() } }
+return 1''')
+
+
 ADAPTIVE = '''def P = qupath.ext.fibertracing.FiberSocketPreferences
 try { P.adaptiveDenseTilesProperty().set(%s) } catch (MissingMethodException ex) { return "missing" }
 return "ok"'''
@@ -645,24 +667,91 @@ def s_dense_tiles_fail_unless_adaptive(q):
             fails.append("no 'Allow adaptive thresholding in dense tiles' preference")
         apply_dialog(q)
         fp["off"] = fingerprint(q)["n"]
-        warned = [t for t in q.groovy(WINDOWS)[0].split("\n") if t == DIALOG + " - Warning"]
+        warned = failed_tiles_warning(q)
         if fp["off"] != 0:
             fails.append(f"adaptive OFF: {fp['off']} fibers traced; every tile should have failed")
         if not warned:
             fails.append("adaptive OFF: no end-of-run warning about failed tiles")
-        for t in warned:
-            q.call("qupath_close", window=t)
+        close_warnings(q)
         if q.groovy(ADAPTIVE % "true")[0] == "ok":
             apply_dialog(q)
             fp["on"] = fingerprint(q)["n"]
             if fp["on"] == 0:
                 fails.append("adaptive ON: no fibers; tiles should trace at a raised threshold")
-            if any(t == DIALOG + " - Warning" for t in q.groovy(WINDOWS)[0].split("\n")):
+            if failed_tiles_warning(q):
                 fails.append("adaptive ON: a failed-tiles warning appeared")
     finally:
         q.groovy(ADAPTIVE % "false")
         set_controls(q, [("set", "Connected-web cap (skel px)", 200000)])
     return fp, fails
+
+
+CHECKS_PREF = '''def P = Class.forName("qupath.ext.fibertracing.RunCheckPreferences", true, qupath.ext.fibertracing.FiberTracing.classLoader)
+def m = P.getDeclaredMethod("%s"%s); m.setAccessible(true)
+m.invoke(null%s).set(%s); return 1'''
+
+
+def run_records(proj):
+    """The checks blocks in a project's runs.json, oldest first."""
+    path = os.path.join(proj, "logs", "fiber-analysis", "runs.json")
+    return [r["checks"] for r in map(json.loads, open(path)) if "checks" in r] if os.path.exists(path) else []
+
+
+def s_run_checks(q):
+    """Run checks: one warning per run, recorded, no popup for a preview, and never a change to the fibers."""
+    proj = os.path.join(CONFIG["workdir"], "proj2")   # made by batch_two_images
+    fails, fp = [], {}
+    if not os.path.exists(os.path.join(proj, "project.qpproj")):
+        s_batch_two_images(q)
+    q.groovy(f'''def p = qupath.lib.projects.ProjectIO.loadProject(new File("{proj}/project.qpproj"), java.awt.image.BufferedImage)
+qupath.getImageData()?.setChanged(false)
+fx {{ qupath.setProject(p); qupath.openImageEntry(p.getImageList()[0]) }}; return 1''')
+    time.sleep(3)
+    select_first_annotation(q)
+    master = lambda v: q.groovy(CHECKS_PREF % ("enabledProperty", "", "", v))  # noqa: E731
+    try:
+        open_dialog(q)
+        # White point just above the threshold (6682), so many fiber pixels clip and G4 must fire.
+        set_controls(q, BASE + FLOW + [("set", "White point", 9000)])
+        for state in ("true", "false"):
+            master(state)
+            before = len(run_records(proj))
+            apply_dialog(q)
+            time.sleep(1)
+            shown, recs = warnings(q), run_records(proj)[before:]
+            fp[state] = strip_ids(fingerprint(q))
+            close_warnings(q)
+            if len(recs) != 1:
+                fails.append(f"checks {state}: {len(recs)} records in runs.json, expected 1")
+                continue
+            fired = sorted(c["guard"] for c in recs[0]["checks"] if c["fired"])
+            codes = sorted(c["guard"] for c in recs[0]["checks"])
+            if codes != sorted(["G1", "G2", "BG", "G3", "G4", "G5", "G6", "G7", "G8"]):
+                fails.append(f"checks {state}: record holds {codes}")
+            if state == "true" and ("G4" not in fired or len(shown) != 1 or "Clipped collagen (G4)" not in shown[0]):
+                fails.append(f"checks on: fired {fired}, windows {shown}")
+            if state == "false" and (fired or shown or any(c["on"] for c in recs[0]["checks"])):
+                fails.append(f"checks off: fired {fired}, windows {shown}")
+        if fp.get("true") != fp.get("false"):
+            fails.append(f"the checks changed the fibers: {diff(fp.get('true'), fp.get('false'))}")
+        master("true")
+        mark = log_mark()
+        q.call("qupath_click", text="Preview fibers  ▶", window=DIALOG)
+        time.sleep(1)
+        q.call("qupath_wait", text="fibers in 1 preview tile", window=DIALOG, timeout_s=300)
+        text = q.call("qupath_describe", window=DIALOG, limit=400)
+        if "Clipped collagen (G4)" not in text:
+            fails.append("preview: the status line does not name the check that fired")
+        if warnings(q):
+            fails.append("preview: a warning window opened")
+    finally:
+        master("true")
+        close_warnings(q)
+        set_controls(q, [("set", "White point", 0)])
+        close_dialogs(q)
+        q.groovy('''qupath.getImageData()?.setChanged(false); fx { qupath.setProject(null) }; return 1''')
+        open_image(q)
+    return fp.get("true"), fails
 
 
 DEBRIS = (100, 100, 113, 113)   # x, y, w, h of the bright patch pasted into the test region
@@ -741,6 +830,7 @@ SCENARIOS = {
     "large_postprocess": s_large_postprocess,
     "debris_does_not_rescale": s_debris_does_not_rescale,
     "dense_tiles_fail_unless_adaptive": s_dense_tiles_fail_unless_adaptive,
+    "run_checks": s_run_checks,
 }
 
 

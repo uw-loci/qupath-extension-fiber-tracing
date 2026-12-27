@@ -48,6 +48,11 @@ public final class FiberTracingExtension implements QuPathExtension {
         moveOldDefaults();
         addMenuItems(qupath);
         registerPreferences(qupath);
+        try {
+            RunCheckPreferences.register(qupath);
+        } catch (Exception ex) {
+            logger.warn("Could not add the run checks to the Preferences pane", ex);
+        }
         // Cyclic colormaps for angle measurement maps, where 0 and 180 degrees are the SAME
         // orientation and must get the same colour.
         CyclicColorMaps.install();

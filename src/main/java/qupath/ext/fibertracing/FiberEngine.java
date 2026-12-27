@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import qupath.ext.fibertracing.checks.RegionMeasure;
 import qupath.lib.images.servers.ImageServer;
 import qupath.lib.regions.RegionRequest;
 import qupath.lib.roi.interfaces.ROI;
@@ -61,6 +62,8 @@ public final class FiberEngine {
         public final String backend;
         public final int tiles;
         public int failedTiles = 0;
+        /** Counts of the analyzed pixels for the run checks; null when the checks are off. */
+        RegionMeasure measure;
         public int autoRaisedTiles = 0;
         public int nTraced = 0;
         public int nLengthDropped = 0;
@@ -196,7 +199,7 @@ public final class FiberEngine {
 
     private static FiberSocketClient.AnalyzeResponse detectTile(FiberSocketClient client,
             ImageServer<BufferedImage> server, Tile tile, int tileIdx, int channel, double d,
-            String detMeta, String[] backendOut, double whitePointNative, ROI restrictRoi)
+            String detMeta, String[] backendOut, double whitePointNative, ROI restrictRoi, RegionMeasure measure)
             throws Exception {
         RegionRequest req = RegionRequest.createInstance(
                 server.getPath(), d, tile.fullX, tile.fullY, tile.fullW, tile.fullH);
@@ -205,11 +208,14 @@ public final class FiberEngine {
             throw new RuntimeException("server.readRegion returned null for a tile");
         }
         BufferedImage gray = ChannelExtractor.toGray(region, channel, 0.0, whitePointNative);
+        BufferedImage roiMask = null;
         if (restrictRoi != null) {
-            BufferedImage roiMask = MaskRasterizer.rasterise(
+            roiMask = MaskRasterizer.rasterise(
                     restrictRoi, tile.fullX, tile.fullY, d, gray.getWidth(), gray.getHeight());
             applyMask(gray, roiMask);
         }
+        TracingChecks.addTile(measure, region, channel, roiMask, null, (int) tile.ox, (int) tile.oy,
+                tile.coreX0, tile.coreX1, tile.coreY0, tile.coreY1);
         FiberSocketClient.AnalyzeResponse resp = client.analyze(gray, detMeta, null);
         if (resp == null || !resp.ok) {
             return resp;
@@ -249,6 +255,7 @@ public final class FiberEngine {
         List<Tile> tiles = computeTiles(rx, ry, rwA, rhA, server.getWidth(), server.getHeight(), d);
         String detMeta = p.buildDetectMeta(rx, ry, rw, rh, d, calibrated, pixelSizeMicrons, null, null);
         double whitePointNative = p.whitePoint();
+        RegionMeasure measure = TracingChecks.newMeasure(server, rwA, rhA, p.thresholdNative, whitePointNative);
         logProgress(log, String.format(
                 "Fiber Tracing: region %dx%d @(%d,%d) downsample=%s -> %d analyzed px -> %d tile(s); "
                         + "fixed range 0-%s, threshold %s -> 8-bit %d",
@@ -274,7 +281,7 @@ public final class FiberEngine {
             FiberSocketClient.AnalyzeResponse resp;
             try {
                 resp = detectTile(client, server, tl, t, channel, d, detMeta, backend,
-                        whitePointNative, restrictRoi);
+                        whitePointNative, restrictRoi, measure);
             } catch (FiberSocketClient.FireNotInstalledException ex) {
                 throw ex;
             } catch (Exception ex) {
@@ -344,6 +351,7 @@ public final class FiberEngine {
         }
         AnalyzeResult ar = new AnalyzeResult(finalFibers, backend[0], tiles.size());
         ar.failedTiles = failedTiles;
+        ar.measure = measure;
         ar.autoRaisedTiles = autoRaisedTiles;
         ar.nTraced = totalTraced;
         ar.nLengthDropped = totalLenDropped;

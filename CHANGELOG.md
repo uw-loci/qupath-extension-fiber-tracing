@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+**Run checks: warnings about problems that make a run's numbers unsafe to compare.** Every run is
+now checked, and one window at the end names the images, the measured number, the limit and what to
+do. The checks never change a fiber, a setting or a threshold, and never stop a run. They cover a
+result that depends strongly on the exact threshold, debris, a threshold set on another kind of
+image, collagen brighter than the White point, area that was never imaged, too few fibers to call
+them aligned, regions with no fiber, and batches with mixed pixel sizes.
+- All are on by default, with one master switch and one switch per check in **Preferences > Fiber
+  Tracing: Run checks**.
+- A preview only names the checks in its status line. Scripts write them to QuPath's log.
+- The outcome of every check, also the ones that passed or could not be computed, is added to
+  `runs.json` in the project's log folder, as a second line with the same `run_id`.
+- The warning about tiles that failed is now part of the same window.
+
 ## 0.3.2
 
 Update the extension jar and the server files together, and restart the fiber server.

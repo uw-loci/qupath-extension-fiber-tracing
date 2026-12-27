@@ -36,6 +36,7 @@ and lists the files. The main-window PNG is several MB on a HiDPI screen; nothin
 | `large_postprocess` | a whole-image run over 20,000 fibers takes the blocked post-process path, both passes, no failed block | 35,583 fibres |
 | `debris_does_not_rescale` | the same 1600 px region traced with Flow with and without a saturated 113 px "debris" patch: the fibers more than 60 px from the patch must match (count within 1, length within 1 %) | test images written to `<REGRESS_DIR>/debris/` |
 | `dense_tiles_fail_unless_adaptive` | FIRE with a connected-web cap of 1000 px, so every tile is "too connected": with the preference off every tile fails, no fibers are added and the end-of-run warning appears; with it on the tiles trace | the web cap is set back to 200000 afterwards |
+| `run_checks` | Flow with a White point just above the threshold, so "Clipped collagen" must fire: one warning window and one record in `runs.json` per run, neither when the master switch is off, the same fibers either way, and no window for a preview | uses the project `batch_two_images` makes |
 
 Every scenario first sets downsample, threshold, minimum length, Smoothing, Seed spacing, the
 Anti-flow check, the Detection preset, the tracer and the output checkboxes, and unticks exclusion

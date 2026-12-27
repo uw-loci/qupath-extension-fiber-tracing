@@ -10,7 +10,7 @@ plugins {
 qupathExtension {
     name = "qupath-extension-fiber-tracing"
     group = "io.github.uw-loci"
-    version = "0.3.2"
+    version = "0.3.3-SNAPSHOT"
     description = "Fiber Tracing: traces collagen fibers in QuPath image regions with a choice of tracers (FIRE via tme-quant, Flow, Centerline) run by a local Python server, and adds them as objects (tiling, seam-stitching, TACS)."
     automaticModule = "io.github.uw.loci.extension.fibertracing"
 }
@@ -38,6 +38,16 @@ dependencies {
     // gson (de)serialises the socket JSON. QuPath ships it, so it is not bundled:
     // the `shadow` configuration means "provided at runtime", not "packed into the jar".
     shadow(libs.gson)
+
+    testImplementation(libs.bundles.qupath)
+    testImplementation(libs.bundles.logging)
+    testImplementation(libs.gson)
+    testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.13.4")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 // Only the -all.jar is installed or released. The plain jar held the same classes and,

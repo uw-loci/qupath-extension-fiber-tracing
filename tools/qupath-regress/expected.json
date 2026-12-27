@@ -158,6 +158,21 @@
       "Width median (um)": 85.91
     }
   },
+  "run_checks": {
+    "classes": {
+      "Fiber": 66
+    },
+    "n": 66,
+    "roi_length": 10779.27,
+    "sums": {
+      "Angle (deg)": 6736.77,
+      "Curvature (deg/um)": 568.19,
+      "Length (um)": 1859.42,
+      "Straightness": 61.19,
+      "Width mean (um)": 104.15,
+      "Width median (um)": 103.99
+    }
+  },
   "tacs": {
     "classes": {
       "Fiber": 111,

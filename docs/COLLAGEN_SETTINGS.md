@@ -153,3 +153,31 @@ trace its fibres, and **Save measurements…** to append a TSV row so you can co
 |---|---|---|
 | **Allow adaptive thresholding in dense tiles** | off | Off: a tile that FIRE cannot trace at your threshold (too dense, one huge connected network of collagen, or FIRE crashed on it) fails, has no fibers, and a warning at the end of the run lists it. On: the server raises the threshold for that tile until it traces, so the tile gets fibers, but at a different threshold from the rest of the image. Flow and Centerline are not affected. |
 
+## Run checks (Preferences > Fiber Tracing: Run checks)
+
+After each run these checks look at the pixels that were analyzed and at the traced fibers. They only
+warn and record; they never change a result. All are on by default.
+
+| Check | Warns when | Default limit | What to do |
+|---|---|---|---|
+| **Threshold-sensitive (G1)** | moving the threshold from -10 % to +10 % changes the fiber area by more than this share of itself | 50 % | Repeat the comparison at a second threshold before trusting it. Common on sparse tissue. |
+| **Debris (G2)** | the brightest 0.1 % of fiber pixels are more than this many times the median fiber pixel | 15 | Look for dust, folds or debris and use **Exclude regions**. |
+| **Wrong kind of image (G3)** | the channel name, pixel type or image type differs from the image the threshold was set on | any difference | Set the threshold on an image of this kind. |
+| **Clipped collagen (G4)** | more than this share of the fiber pixels are at or above the White point, or the image's largest value | 1 % | Their brightness differences are lost, which matters most for the Flow tracer. If you raise the White point, use the same value for every image you compare. |
+| **Empty area (G5)** | more than this share of the region is in 16 x 16 pixel blocks that are 0 in every channel | 5 % | Redraw the region to leave out area that was never imaged. |
+| **Too few fibers for alignment (G6)** | the fibers share a direction no more than random directions do 1 time in 20 at that count | `sqrt(ln 20 / n)` | Do not call the region aligned. |
+| **No fiber (G7)** | nothing in the region is above the threshold | - | Check the image and the threshold. |
+| **Mixed batch (G8)** | the images of a batch are analyzed at different pixel sizes | 2 % | Results at different pixel sizes do not compare. |
+
+A check that cannot be computed is recorded as "not checked" with the reason (for example, ridge
+enhancement replaces the image, so the threshold does not apply to its pixels).
+
+### Before you trust the numbers
+
+Software cannot see these from one image:
+- A threshold belongs to one imaging method and one set of acquisition settings. Exposure, detector
+  gain, focus and tilt can change between scans.
+- Polarization images depend on fiber direction as well as on the amount of collagen.
+- Muscle, nerve and some cells are birefringent too, and are traced if they are above the threshold.
+- Brighter collagen can be denser or better aligned. Compare the background first; do not normalize
+  the difference away.
