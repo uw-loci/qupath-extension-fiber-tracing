@@ -41,7 +41,7 @@ public final class FiberParams {
     public int channel;
     public double downsample;
     public double thresholdNative;
-    /** Saved white point of the fixed 8-bit range (native units); 0 = 5 x threshold. */
+    /** Saved white point (native units); 0 = 5 x threshold. */
     public double whitePointNative;
     /** Let the server raise the threshold on dense or crashed tiles (else they fail). */
     public boolean adaptiveDenseTiles;
@@ -250,10 +250,9 @@ public final class FiberParams {
     public static final double DEFAULT_WHITE_POINT_X_THRESHOLD = 5.0;
 
     /**
-     * White point of the fixed 8-bit range [0, white point] (native units) that every image, region
-     * and tile is converted with before tracing. It depends only on the settings, never on the image:
-     * brightness differences between images are data, and a bright outlier (debris) must clip at 255
-     * instead of dimming the collagen.
+     * White point (native units): the brightness the server scales to 255, the same for every image,
+     * region and tile. Brighter pixels keep their value above 255. It depends only on the settings,
+     * never on the image: brightness differences between images are data.
      *
      * @param thresholdNative background threshold (native units)
      * @param whitePointSetting the saved white point; 0 or below means 5 x threshold

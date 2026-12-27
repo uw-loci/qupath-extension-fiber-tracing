@@ -5,17 +5,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 
-/**
- * Pulls a single channel out of a (possibly multi-channel / non-RGB) region as
- * an 8-bit grayscale image, reading raw raster samples so it works for ANY
- * color model.
- *
- * <p>The previous code PNG-encoded the region directly, which threw
- * {@code UnsupportedOperationException: This method is not supported by this
- * color model} for fluorescence / multi-channel images (their ColorModel has no
- * {@code getRGB}). The FIRE pipeline only uses one grayscale channel anyway, so
- * we extract the user-chosen channel here and send that.</p>
- */
+/** Reads one channel of a region's raster, for any color model, and converts gray images for display. */
 public final class ChannelExtractor {
 
     private ChannelExtractor() {}

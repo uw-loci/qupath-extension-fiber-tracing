@@ -15,7 +15,8 @@
 | `FiberAnalysisDialog` | ~4740 | **The whole workbench.** Thresholding + detection + preview + tuning + commit + project-wide. Detailed in §2. |
 | `FiberSocketClient` | ~337 | Stateless socket client. `ping/analyze/postprocess/gridSearch/shutdown`; Gson response models. Each call opens a fresh socket. |
 | `FiberSocketPreferences` | ~279 | All persistent `PathPrefs` (host/port, launcher, auto-launch, every remembered dialog field incl. `EXTRA_PARAMS`). |
-| `ChannelExtractor` | ~155 | One raster band → 8-bit gray for any color model (fluorescence-safe). `toGray(region, ch, lo, hi)` is the **global-reference** prescale used for every tile. |
+| `ChannelExtractor` | ~60 | Raw samples of one raster band for the threshold statistics; gray image to JavaFX for the previews. |
+| `NativeTile` | ~200 | One channel of a tile in its own values (8-bit, 16-bit or float): the preview mask, the "outside the object" mask, the bytes sent to the server, and an 8-bit picture for the screen only. |
 | `FiberObjectBuilder` | ~126 | Server fiber polylines (region-local, downsampled) → QuPath PolylineROI objects at full-res, with per-fiber measurements + TACS class. |
 | `MaskRasterizer` | ~59 | Boundary ROI → region-sized binary mask for TACS. |
 | `ScopeSection` | ~208 | Project-run scope UI: image scope (Current/All/Specific) + region mode (whole-image / class-annotations). |
@@ -133,11 +134,8 @@ override set + Extra-JSON overlay + `prescaled:true`).
 
 ## 3. Fragile / recent areas (read before editing)
 
-- **`serverNormHi` floor vs mask `normHi`** — two parallel intensity scales. The **sent** image is
-  floored (`MAX_SERVER_IM2=155`) so bright collagen keeps its gradient; the **mask** uses
-  `displayNormHiNative()` (`normHi` raised to the bright-collagen level, no ratio floor) and maps
-  its threshold through the white point its grayscale was built with. They must stay consistent
-  per-use; confusing the two reintroduces the saturation bug. (`03 §3`.)
+- **One threshold, in native values.** The preview mask (`NativeTile.above`) and the server both keep
+  `value > threshold`. Do not convert pixels before sending them. (`03`.)
 - **User-unit distances** — typed in µm (calibrated) or full-res px (uncalibrated), converted to
   analysed px at run time, and stored once per unit (`UnitScopedDouble`; reloaded and relabelled
   by `onUnitChanged` when the active image's calibration differs). The four advanced FIRE
@@ -152,5 +150,5 @@ override set + Extra-JSON overlay + `prescaled:true`).
 - **`EngineSelfTest` / param logging** — recent diagnostics; the self-test deliberately sends only
   9 params so it isolates the engine from the extension's conversions (`04 §4`).
 - Every path funnels through `FiberSocketClient` over the socket. Per call the server gets:
-  `ANALYZE_` = one prescaled 0-255 gray tile PNG + `buildMeta` JSON (+ mask); `POSTPROC` = fiber
+  `ANALYZE_` = one tile of native values (`NativeTile.encode`) + `buildMeta` JSON (+ mask); `POSTPROC` = fiber
   JSON + mask; `GRIDSRCH` = masked gray piece + grid meta.

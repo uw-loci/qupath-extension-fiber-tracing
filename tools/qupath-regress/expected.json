@@ -1,195 +1,253 @@
 {
   "batch_two_images": {
     "counts": {
-      "liver_a": 68,
-      "liver_b": 71
+      "liver_a": 67,
+      "liver_b": 68
     },
-    "summary": "2 / 2 image(s), 139 fiber(s) written"
+    "summary": "2 / 2 image(s), 135 fiber(s) written"
   },
   "centerline_parallel": {
     "classes": {
-      "Fiber": 146
+      "Fiber": 152
     },
-    "n": 146,
-    "roi_length": 21077.68,
+    "n": 152,
+    "roi_length": 21936.41,
     "run_ids": 1,
     "sums": {
-      "Angle (deg)": 15409.51,
-      "Curvature (deg/um)": 1719.96,
-      "Length (um)": 3635.9,
-      "Straightness": 127.19,
-      "Width mean (um)": 393.04,
-      "Width median (um)": 383.25
+      "Angle (deg)": 16074.72,
+      "Curvature (deg/um)": 1773.62,
+      "Length (um)": 3784.03,
+      "Straightness": 132.63,
+      "Width mean (um)": 410.03,
+      "Width median (um)": 401.49
     }
   },
   "debris_does_not_rescale": {
     "clean": {
-      "len_away": 11000.6,
-      "n": 68,
-      "n_away": 68
+      "len_away": 10964.0,
+      "n": 67,
+      "n_away": 67
     },
     "debris": {
-      "len_away": 11000.6,
-      "n": 73,
-      "n_away": 68
+      "len_away": 10964.0,
+      "n": 72,
+      "n_away": 67
     }
   },
   "dense_tiles_fail_unless_adaptive": {
     "off": 0,
-    "on": 4
+    "on": 5
   },
   "fire_parallel_requested": {
     "classes": {
-      "Fiber": 44
+      "Fiber": 39
     },
-    "n": 44,
-    "roi_length": 5391.43,
+    "n": 39,
+    "roi_length": 5066.67,
     "run_ids": 1,
     "sums": {
-      "Angle (deg)": 4749.25,
-      "Curvature (deg/um)": 710.67,
-      "Length (um)": 930.02,
-      "Straightness": 41.17,
-      "Width mean (um)": 143.93,
-      "Width median (um)": 143.65
+      "Angle (deg)": 4204.78,
+      "Curvature (deg/um)": 575.46,
+      "Length (um)": 874.0,
+      "Straightness": 36.75,
+      "Width mean (um)": 128.5,
+      "Width median (um)": 127.41
     }
   },
   "fire_smoothing": {
     "classes": {
-      "Fiber": 47
+      "Fiber": 42
     },
-    "n": 47,
-    "roi_length": 5757.17,
+    "n": 42,
+    "roi_length": 5199.89,
     "run_ids": 1,
     "sums": {
-      "Angle (deg)": 4901.19,
-      "Curvature (deg/um)": 686.71,
-      "Length (um)": 993.11,
-      "Straightness": 44.76,
-      "Width mean (um)": 140.06,
-      "Width median (um)": 139.82
+      "Angle (deg)": 4404.04,
+      "Curvature (deg/um)": 609.83,
+      "Length (um)": 896.98,
+      "Straightness": 39.94,
+      "Width mean (um)": 130.83,
+      "Width median (um)": 129.98
     }
   },
   "flow_parallel": {
     "classes": {
-      "Fiber": 122
+      "Fiber": 124
     },
-    "n": 122,
-    "roi_length": 18949.65,
+    "n": 124,
+    "roi_length": 19506.81,
     "run_ids": 1,
     "sums": {
-      "Angle (deg)": 12862.85,
-      "Curvature (deg/um)": 1079.44,
-      "Length (um)": 3268.81,
-      "Straightness": 112.88,
-      "Width mean (um)": 203.49,
-      "Width median (um)": 200.22
+      "Angle (deg)": 13064.83,
+      "Curvature (deg/um)": 1129.13,
+      "Length (um)": 3364.92,
+      "Straightness": 114.16,
+      "Width mean (um)": 204.24,
+      "Width median (um)": 199.06
     }
   },
   "headless_vs_dialog": {
     "dialog": {
       "classes": {
-        "Fiber": 44
+        "Fiber": 39
       },
-      "n": 44,
-      "roi_length": 5391.43,
+      "n": 39,
+      "roi_length": 5066.67,
       "run_ids": 1,
       "sums": {
-        "Angle (deg)": 4749.25,
-        "Curvature (deg/um)": 710.67,
-        "Length (um)": 930.02,
-        "Straightness": 41.17,
-        "Width mean (um)": 143.93,
-        "Width median (um)": 143.65
+        "Angle (deg)": 4204.78,
+        "Curvature (deg/um)": 575.46,
+        "Length (um)": 874.0,
+        "Straightness": 36.75,
+        "Width mean (um)": 128.5,
+        "Width median (um)": 127.41
       }
     },
     "headless": {
       "classes": {
-        "Fiber": 44
+        "Fiber": 39
       },
-      "n": 44,
-      "roi_length": 5391.43,
+      "n": 39,
+      "roi_length": 5066.67,
       "run_ids": 1,
       "sums": {
-        "Angle (deg)": 4749.25,
-        "Curvature (deg/um)": 710.67,
-        "Length (um)": 930.02,
-        "Straightness": 41.17,
-        "Width mean (um)": 143.93,
-        "Width median (um)": 143.65
+        "Angle (deg)": 4204.78,
+        "Curvature (deg/um)": 575.46,
+        "Length (um)": 874.0,
+        "Straightness": 36.75,
+        "Width mean (um)": 128.5,
+        "Width median (um)": 127.41
       }
     }
   },
   "large_postprocess": {
-    "blocked": "Post-process in blocks: 35717 fibers, 2x1 grid of 5160x7720 analyzed px, 2 passes",
+    "blocked": "Post-process in blocks: 37238 fibers, 2x1 grid of 5160x7720 analyzed px, 2 passes",
     "classes": {
-      "Fiber": 35602
+      "Fiber": 36491
     },
-    "n": 35602,
+    "n": 36491,
     "passes": [
-      "Post-process pass 1/2: 35717 -> 35608 fibers over 2 block(s)",
-      "Post-process pass 2/2: 35608 -> 35602 fibers over 6 block(s)"
+      "Post-process pass 1/2: 37238 -> 37059 fibers over 2 block(s)",
+      "Post-process pass 2/2: 37059 -> 37042 fibers over 6 block(s)"
     ],
-    "roi_length": 1835716.81,
+    "roi_length": 1992455.78,
     "run_ids": 1,
     "sums": {
-      "Angle (deg)": 3260259.4,
-      "Curvature (deg/um)": 420243.45,
-      "Length (um)": 316661.15,
-      "Straightness": 32279.24,
-      "Width mean (um)": 154269.25,
-      "Width median (um)": 146124.46
+      "Angle (deg)": 3338854.19,
+      "Curvature (deg/um)": 449389.32,
+      "Length (um)": 343698.62,
+      "Straightness": 33010.04,
+      "Width mean (um)": 155973.83,
+      "Width median (um)": 147292.62
     }
   },
   "restrict_to_object": {
     "classes": {
-      "Fiber": 55
+      "Fiber": 54
     },
-    "n": 55,
+    "n": 54,
     "restrict_inner": 41,
-    "roi_length": 8650.97,
+    "roi_length": 8789.98,
     "run_ids": 1,
     "sums": {
-      "Angle (deg)": 5534.37,
-      "Curvature (deg/um)": 437.96,
-      "Length (um)": 1492.29,
-      "Straightness": 52.62,
-      "Width mean (um)": 87.96,
-      "Width median (um)": 85.91
+      "Angle (deg)": 5367.74,
+      "Curvature (deg/um)": 439.94,
+      "Length (um)": 1516.27,
+      "Straightness": 51.47,
+      "Width mean (um)": 87.48,
+      "Width median (um)": 83.51
     }
   },
   "run_checks": {
     "classes": {
-      "Fiber": 66
+      "Fiber": 67
     },
-    "n": 66,
-    "roi_length": 10779.27,
+    "n": 67,
+    "roi_length": 10964.01,
     "sums": {
-      "Angle (deg)": 6736.77,
-      "Curvature (deg/um)": 568.19,
-      "Length (um)": 1859.42,
-      "Straightness": 61.19,
-      "Width mean (um)": 104.15,
-      "Width median (um)": 103.99
+      "Angle (deg)": 6900.85,
+      "Curvature (deg/um)": 562.79,
+      "Length (um)": 1891.29,
+      "Straightness": 63.71,
+      "Width mean (um)": 108.58,
+      "Width median (um)": 106.07
+    }
+  },
+  "straight_lines": {
+    "centerline": {
+      "angles": [
+        29.8,
+        30.8
+      ],
+      "length": 1232.1,
+      "n": 7
+    },
+    "fire": {
+      "angles": [
+        29.3,
+        30.7
+      ],
+      "length": 1183.7,
+      "n": 30
+    },
+    "flow": {
+      "angles": [
+        30.0,
+        30.6
+      ],
+      "length": 1548.7,
+      "n": 11
     }
   },
   "tacs": {
     "classes": {
-      "Fiber": 111,
+      "Fiber": 120,
       "TACS-1": 42,
       "TACS-2": 38,
       "TACS-3": 32
     },
-    "n": 223,
-    "roi_length": 36314.09,
+    "n": 232,
+    "roi_length": 37834.64,
     "run_ids": 1,
     "sums": {
-      "Angle (deg)": 23710.74,
-      "Curvature (deg/um)": 2019.38,
-      "Length (um)": 6264.18,
-      "Straightness": 205.79,
-      "Width mean (um)": 379.84,
-      "Width median (um)": 372.89
+      "Angle (deg)": 24723.9,
+      "Curvature (deg/um)": 2121.81,
+      "Length (um)": 6526.47,
+      "Straightness": 213.46,
+      "Width mean (um)": 397.04,
+      "Width median (um)": 386.71
+    }
+  },
+  "white_point_moves_nothing": {
+    "centerline": {
+      "classes": {
+        "Fiber": 71
+      },
+      "n": 71,
+      "roi_length": 10800.98,
+      "sums": {
+        "Angle (deg)": 7183.31,
+        "Curvature (deg/um)": 815.96,
+        "Length (um)": 1863.17,
+        "Straightness": 61.25,
+        "Width mean (um)": 191.18,
+        "Width median (um)": 188.8
+      }
+    },
+    "fire": {
+      "classes": {
+        "Fiber": 39
+      },
+      "n": 39,
+      "roi_length": 5066.67,
+      "sums": {
+        "Angle (deg)": 4204.78,
+        "Curvature (deg/um)": 575.46,
+        "Length (um)": 874.0,
+        "Straightness": 36.75,
+        "Width mean (um)": 128.5,
+        "Width median (um)": 127.41
+      }
     }
   }
 }

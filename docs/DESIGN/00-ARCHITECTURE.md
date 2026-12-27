@@ -33,7 +33,7 @@ QuPath extension. Instead the extension is a thin **socket client** and the math
 │ (Java / JavaFX)              │                                  │ fiber_socket_server.py        │
 │                              │◀── length-prefixed JSON reply ───│                               │
 │  • menus, dialog, preview    │                                  │  • protocol dispatch          │
-│  • reads region pixels       │   region PNG (0-255 gray) +      │  • prescale/threshold handling│
+│  • reads region pixels       │   region pixels (native) +       │  • scales image + threshold   │
 │  • builds the parameter set  │   JSON meta (params, region)     │  • calls CT-FIRE, scores grids│
 │  • draws fibers, commits     │                                  │  • isolates FIRE in a worker  │
 └─────────────────────────────┘                                  └───────────────┬──────────────┘
@@ -82,11 +82,11 @@ guarantee it *traces*. That gap is what the **self-test** (`04`) exists to close
 
 ### 4a. Preview one tile ("Preview fibers", One tile fast)
 1. User selects an annotation → dialog reads its bounding box as the region.
-2. `computeStats()` samples the region → `normLo/normHi` (intensity white point).
+2. `computeStats()` samples the region for the threshold control's range and the "% above" readout.
 3. User sets **Background threshold** by eye against the live red mask (stage ①).
 4. Preview: extension picks one tile, reads its pixels at the analysis downsample,
-   **prescales to 0-255** using `normLo / serverNormHi()`, and sends `ANALYZE_` with a meta
-   carrying `thresh_im2` + all FIRE params (see `03`).
+   and sends `ANALYZE_` with the unconverted values (`NativeTile`) and a meta carrying the
+   threshold, the white point and all FIRE params (see `03`).
 5. Server runs CT-FIRE on that tile, returns fibers; extension draws them over the preview canvas.
 
 ### 4b. Commit ("Add to image")
@@ -102,18 +102,14 @@ Same as preview but **all** tiles (`analyzeFull`) → stitch/dedup/TACS via `POS
    length/orientation), returns a ranked list; extension shows a diversity-aware results window.
 
 ### 4d. Project-wide (Tune across project… / Run across project…)
-Loops the above over many project images under **one global intensity scale**
-(`computeGlobalNorm`), writing results into each image's data file. See `01`.
+Loops the above over many project images with the same threshold and white
+point, writing results into each image's data file. See `01`.
 
 ## 5. Cross-cutting concepts (each expanded in `03`)
 
-- **Prescale / normalization.** Native pixel intensities (e.g. 16-bit) are mapped to 0-255 via
-  `[normLo, normHi]` *before* being sent, using a **global** reference so every tile and the
-  threshold agree. `normHi` too low ⇒ bright collagen clips to a flat 255 ⇒ FIRE finds no ridges
-  ⇒ **0 fibers**. The `serverNormHi()` floor exists to prevent this.
-- **Two thresholds that must stay consistent.** The user's native **Background threshold** →
-  `thresh_im2` (0-255) via the same `normLo/normHi`. If they diverge, the red mask lies about what
-  FIRE sees.
+- **Intensity scale.** The client sends the image's own values. The server multiplies the image and
+  the threshold by 255 / white point in 32-bit float: no clipping, no rounding, nothing taken from
+  the image. The mask is exactly `value > threshold`, the same as the dialog's preview mask.
 - **Units: µm vs px.** Distances shown in the UI are µm on a calibrated image, px otherwise, and
   are converted to *analysed pixels* (`toAnalysedPx`, dividing by downsample) before sending.
   Several **advanced FIRE structural params are algorithmic pixel values**, not physical microns —

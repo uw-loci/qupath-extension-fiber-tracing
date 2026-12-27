@@ -169,7 +169,7 @@ public final class FiberSocketPreferences {
      *  sensible default. Image-specific, but stored for {@link FiberParams#fromPreferences()}. */
     private static final DoubleProperty THRESHOLD =
             PathPrefs.createPersistentPreference("fibertracing.threshold", 0.0);
-    /** White point of the fixed 8-bit range sent to the tracers (native units); 0 = 5 x threshold. */
+    /** White point (native units), see {@link FiberParams#fixedWhitePoint}; 0 = 5 x threshold. */
     private static final DoubleProperty WHITE_POINT =
             PathPrefs.createPersistentPreference("fibertracing.whitePoint", 0.0);
     private static final BooleanProperty ADAPTIVE_DENSE =

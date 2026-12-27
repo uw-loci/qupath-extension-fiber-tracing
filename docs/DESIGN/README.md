@@ -27,9 +27,9 @@ the recent normalization floor, self-test, and diagnostic-logging additions.
 
 QuPath's Fiber Tracing extension is a thin **socket client**; all fiber math runs in a separate
 **Python server** that wraps the compiled **CT-FIRE** engine. The extension reads a region's
-pixels, **prescales them to 0-255** against a global white point, maps the user's native
-**threshold** to FIRE's `thresh_im2`, converts µm distances to analysed pixels, and sends a region
-PNG + parameter JSON. Nearly every "0 fibers" failure has been a **normalization** issue (white
+pixels and sends them **unconverted** with the user's **threshold** and white point (the server
+does the scaling, in floating point, without clipping), converts µm distances to analysed pixels, and sends a
+parameter JSON. Before 0.3.1, nearly every "0 fibers" failure was a **normalization** issue (white
 point too low ⇒ bright collagen clips to a flat plateau ⇒ FIRE seeds nothing) or a **unit** issue
 (advanced FIRE pixel-params inflated by µm→px conversion, held fixed across the whole search;
 fixed in 0.2.4). The engine itself is proven healthy by the in-app **self-test**. The status of

@@ -38,7 +38,7 @@ The mask shows exactly which pixels FIRE will treat as collagen.
 | **Downsample** | *(QuPath-side)* | auto (≈ longest side / 1200) | Resolution reduction before analysis. `1` = full res (small/high-mag regions); `2–8` for large regions. The engine is tuned for ~500 px images, so whole slides need a higher value. Faster + coarser as it rises. |
 | **Smoothing (sigma)** | `sigma_im` | 0 | Gaussian blur applied **before** thresholding and tracing. Raise to suppress noise/grain; lower toward 0 to keep fine detail. (In analysis pixels — it's a blur radius, not a physical distance.) |
 | **Background threshold** | `thresh_im2` | your saved value (first use only: 80th percentile of the region) | Intensity cutoff in the image's **native** units (the values you see when mousing over the image). Pixels at/below it are background. The feedback label shows the % of the region above it. **This is the single biggest lever** — get it right first using the mask. It stays the same when you move to another image, so use one value per imaging method and acquisition settings. |
-| **White point** | *(QuPath-side)* | 0 = 5 x the Background threshold | Intensity (native units) that becomes white in the image the tracers work on. Every image, region and tile is scaled from 0 to this value, the same for all of them, so brightness differences between images stay real and a bright speck of debris cannot dim the collagen around it (anything brighter clips to white). Raise it only if very bright bundles clip; keep it the same for every image taken with the same method and settings. |
+| **White point** | *(QuPath-side)* | 0 = 5 x the Background threshold | **Flow only:** how bright (native units) a fiber must be for Flow to trust it fully. Higher makes Flow stop sooner on dim fibers, lower makes it follow them further. FIRE and Centerline give the same fibers at any value. It also sets what the previews draw as white. It clips no pixel and does not move the threshold. Keep it the same for every image taken with the same method and settings. |
 
 ---
 
@@ -163,16 +163,11 @@ warn and record; they never change a result. All are on by default.
 | **Threshold-sensitive (G1)** | moving the threshold from -10 % to +10 % changes the fiber area by more than this share of itself | 50 % | Repeat the comparison at a second threshold before trusting it. Common on sparse tissue. |
 | **Debris (G2)** | the brightest 0.1 % of fiber pixels are more than this many times the median fiber pixel | 15 | Look for dust, folds or debris and use **Exclude regions**. |
 | **Wrong kind of image (G3)** | the channel name, pixel type or image type differs from the image the threshold was set on | any difference | Set the threshold on an image of this kind. |
-| **Clipped collagen (G4)**, saturated image | more than this share of the fiber pixels are at the image's largest value (every tracer) | 1 % | The brightness was lost when the image was taken; no setting brings it back. |
-| **Clipped collagen (G4)**, White point | more than this share of the fiber pixels are at or above the White point (Flow tracer only) | 5 % | Flow's traces can change: compare the result at a second White point, and use one value for every image. Raising it also moves the threshold up slightly, so check the "% above" readout. |
+| **Saturated fiber (G4)** | more than this share of the fiber pixels are at the largest value the image's pixel type holds | 1 % | The brightness was lost when the image was taken; no setting brings it back. |
 | **Empty area (G5)** | more than this share of the region is in 16 x 16 pixel blocks that are 0 in every channel | 5 % | Redraw the region to leave out area that was never imaged. |
 | **Too few fibers for alignment (G6)** | the fibers share a direction no more than random directions do 1 time in 20 at that count | `sqrt(ln 20 / n)` | Do not call the region aligned. Pieces of one bundle count as separate fibers although they are not independent, so this warns too rarely. |
 | **No fiber (G7)** | nothing in the region is above the threshold | - | Check the image and the threshold. |
 | **Mixed batch (G8)** | the images of a batch are analyzed at different pixel sizes | 2 % | Results at different pixel sizes do not compare. Comparing with **earlier runs** is not covered: check their settings in `runs.json` yourself. |
-
-The 5 % limit for the White point is a judgment between two measurements on second-harmonic (SHG)
-images: with 5 % of the fiber pixels clipped, Flow's traces changed little more than by chance; with
-20-24 %, about a quarter of them changed. FIRE and Centerline did not change beyond chance.
 
 A check that cannot be computed is recorded as "not checked" with the reason (for example, ridge
 enhancement replaces the image, so the threshold does not apply to its pixels).

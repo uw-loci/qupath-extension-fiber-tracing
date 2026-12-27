@@ -1,15 +1,22 @@
 # Fiber Tracing — Parameters & Normalization (Design Doc 03)
 
-> **Since 0.3.1 the intensity range is fixed.** Every image, region, batch and tile is converted to
-> 8-bit with the range [0, White point], where the White point is a saved setting or, when 0, 5 x
-> the Background threshold (`FiberParams.fixedWhitePoint`). Nothing is taken from the image: the
-> per-region min / 99.5th percentile / bright-collagen 99.9th percentile, the batch-pooled range and
-> the floor described in sections 2-3 below are gone, and so is the Flow tracer's per-tile 99.5th
-> percentile (now the fixed `FLOW_RIDGE_REF`) and ridge mode's per-tile max and auto-threshold (now
-> `RIDGE_REF`, `RIDGE_GAMMA`, `RIDGE_THRESH`). The FIRE density guard warns instead of raising the
-> threshold whenever FIRE runs crash-isolated. Why: a 0.5 % debris streak in one LC-PolScope tile set
-> its white point to 18981 counts against 1658 in its neighbor and cost Flow a third of its traced
-> length (audit 2026-12-20). Sections 2-3 are kept as history.
+> **Now: no conversion before tracing.** The client sends the image's own values with the Background
+> threshold and the White point (`FiberParams.addPixelScale`). The server multiplies the image and
+> the threshold by 255 / White point in 32-bit float (`_to_work_scale`): nothing is clipped, rounded
+> or taken from the image. The mask is exactly `value > threshold`, in the preview, for FIRE and for
+> Centerline and Flow, so the White point cannot change what FIRE or Centerline trace. For Flow it
+> sets the scale of the confidence (`FLOW_RIDGE_REF` = 45 on that scale).
+>
+> **For FIRE** (`_fire_input`), CT-FIRE rounds the image and compares it with an integer. Without
+> smoothing the server therefore sends the finished mask; with smoothing it sends the image times 256
+> and the matching threshold, so the rounding is 1/256 of a level.
+>
+> **History.** 0.3.1-0.3.2 converted every tile to 8-bit over the fixed range [0, White point]. That
+> clipped bright bundles (Flow changed) and rounded the threshold: the mask started 1 % above the
+> typed value at 5 x, 12 % above at 38 x. Before 0.3.1 the range came from each region: a 0.5 %
+> debris streak set one LC-PolScope tile's white point to 18981 counts against 1658 in its neighbor
+> and cost Flow a third of its traced length (audit 2026-12-20). Sections 2-3 describe that older
+> state and are kept as history.
 
 
 > **The most important design doc.** Most "FIRE returns 0 fibers on a real image" bugs in this
@@ -23,11 +30,9 @@
 > kernel's center weight: 0.79 at sigma 0.5, 0.40 at 1, 0.20 at 2, 0.14 at 3. FIRE then rounds and
 > keeps `ims > thresh_im2`, so a threshold set on the dialog's mask acted like 2.5x higher at
 > Smoothing 1, and above about 1.4 nothing passed (0 fibers). This is deliberate CT-FIRE parity,
-> not a tme-quant bug, so tme-quant is left as published. Since 0.2.7 the server sends FIRE
-> `round(w * (thresh_im2 + 0.5) + 0.5) - 1` (`w` = center weight), which keeps the same pixels as the
-> mask to within one dimmed gray level (`fiber_socket_server._fire_params_for_smoothing`). On a
-> 1200 px liver crop the two masks differ by at most 2.4% of the mask up to Smoothing 1 and 9% at
-> Smoothing 3, where one dimmed level spans 7 gray levels. The server checks once that the loaded
+> not a tme-quant bug, so tme-quant is left as published. The server sends FIRE the image times 256 and
+> the threshold `256 w T - 0.5` (`w` = center weight), which keeps the pixels whose blurred value is
+> above T to within 1/(256 w) of a level (`fiber_socket_server._fire_input`). The server checks once that the loaded
 > `smooth()` dims and sends the threshold unchanged if it does not (a tme-quant with
 > uw-loci/tme-quant#62 or the old local edit). `sigma_d` needs nothing: the distance map is 2D by
 > then, so it is only blurred. Centerline and Flow never smooth. The dialog's mask blurs with a
@@ -175,7 +180,7 @@ internals of §4 are sent as typed):
 
 | UI control | FIRE key | Notes |
 |---|---|---|
-| Background threshold | `thresh_im2` | via `serverThreshIm2()` (floored, 0-255) |
+| Background threshold | `threshold` in the meta (not an override) | native value; the server scales it with the image and sets `thresh_im2` |
 | Min fiber length | `LL1` | analysed px; server-side length filter |
 | Seed spacing | `thresh_LMPdist` | min distance between seeds (int px) |
 | Smoothing | `sigma_im` | Gaussian blur before threshold+trace (**analysed px**, not µm) |

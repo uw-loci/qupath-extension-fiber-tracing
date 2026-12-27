@@ -76,10 +76,9 @@ n_width_dropped, seed_spacing_used, seed_auto_raised, frac_above`, `image {w,h}`
    go to `resolved[k]`; everything else into `resolved["value"][k]`. `_INT_FIRE_PARAMS`
    (`ang_interval, s_xlinkbox, s_fiberdir, s_minstep, s_maxstep, num_scales, thresh_LMPdist`) are
    `int(round(...))` — JSON numbers arrive as floats and the C++/`np.arange` sites reject floats.
-2. **Prescale handling** (`:995-1004`): squeeze to 2D, float32. If **not** `prescaled` and max>0,
-   normalize `imn = imn/imn.max()*255` (per-tile). When `prescaled=true` (client already scaled to
-   a **global** 0-255 reference), skip — per-tile max scaling was what amplified black-border tile
-   noise into spurious fibers.
+2. **Scale** (`_to_work_scale`): multiply image and threshold by 255 / white point in float32. No
+   clipping, no rounding, nothing measured on the tile. A request that names no scale is refused.
+   8-bit images already scaled by an older client (`prescaled`) are traced as sent, with a warning.
 3. **Log** (`:1005-1011`): `FIRE params: thresh_im2=… LL1=… thresh_LMPdist=… prescaled=… |
    X% of pixels > threshold` (`frac_above`).
 4. **Non-square padding** (`:1012-1032`): if `h≠w`, pad to `S×S` (S=max), real image top-left, zero
@@ -147,8 +146,17 @@ Note: the `"Fiber segments: N"` line the user sees is printed by the **CT-FIRE p
 
 ## 8. Gotchas for maintainers
 
-- **`prescaled=true` is load-bearing.** It tells the server to trust the client's global 0-255
-  scaling. If a caller forgets it, the server re-normalizes per tile and border tiles bloom noise.
+- **Values above 255 are normal.** The image is scaled, not clipped, so do not assume a 0-255 range.
+- **`center` is halfway along the length** (`fire_fibers.mid_point`), not the middle vertex. The tile
+  whose core holds it keeps the fiber, so a center that is off loses fibers at seams.
+- **Minimum length and seams.** The client names a tile's seams (`seams_x`, `seams_y`). Short pieces
+  that reach one are returned, and the client applies the minimum length after stitching.
+- **The jump test of `_split_bridging_fibers` is for FIRE and Flow only.** Centerline lines are
+  simplified, so a long step there is a straight fiber, not a false link. For the same reason
+  Centerline uses `dips_only`: a dark gap or seam removes only itself, not the segment around it.
+- **The dark-seam test counts brightness only up to 5 x the threshold** (`_VALLEY_BRIGHT`). It is a
+  limit of that test alone, does not depend on the White point, and keeps a very bright fiber that
+  dims but stays far above the threshold in one piece.
 - **Non-square padding is mandatory** until the upstream stride bug is fixed; never remove it.
 - **The load-verification dance** (§3) is deliberately paranoid — do not simplify it to a bare
   `import`, or the server will lie about `backend=real`.

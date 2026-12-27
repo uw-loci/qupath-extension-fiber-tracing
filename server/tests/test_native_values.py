@@ -172,3 +172,37 @@ def test_every_part_of_a_line_across_a_seam_is_kept_by_one_tile(tracer, seam):
         px, py = size / 2 - off * s + t * c, size / 2 + off * c + t * s
         d = np.hypot(px[:, None] - dense[:, 0], py[:, None] - dense[:, 1]).min(axis=1)
         assert (d < 8).mean() > 0.97, f"line {off}: {(d >= 8).sum() * 5} px missing"
+
+
+def profile_line(along):
+    """A horizontal line, 9 px wide, 500 px long, whose brightness along x is along(x)."""
+    img = np.full((120, 600), 50.0)
+    yy = np.abs(np.arange(120) - 60)
+    for x in range(50, 550):
+        img[yy <= 4, x] = along(x)
+    return np.rint(img).astype(np.uint16)
+
+
+def total(fibers):
+    return sum(f["length_arc"] for f in fibers)
+
+
+@pytest.mark.parametrize("tracer", ["centerline", "flow"])
+def test_a_very_bright_fiber_that_dims_but_stays_bright_is_not_cut(tracer):
+    img = profile_line(lambda x: 2000 if 290 <= x < 310 else 10000)  # threshold 500: the dip is 4 x that
+    fibers = S.analyze_real(img, native(500, 2500, tracer=tracer, overrides={"LL1": 40}))
+    assert len(fibers) == 1 and total(fibers) > 470
+
+
+def test_centerline_loses_only_the_dark_seam_not_the_whole_segment():
+    img = profile_line(lambda x: 600 if 290 <= x < 310 else 2400)
+    fibers = S.analyze_real(img, native(500, 2500, tracer="centerline", overrides={"LL1": 40}))
+    assert len(fibers) == 2 and total(fibers) > 440
+
+
+def test_centerline_loses_only_the_dark_gap_not_the_whole_segment():
+    img = np.zeros((100, 400), np.float32)
+    img[45:56, 5:180] = img[45:56, 220:395] = 200
+    out = S._split_bridging_fibers([{"points": [[10.0, 50.0], [185.0, 50.0], [215.0, 50.0], [390.0, 50.0]]}], img, 50.0,
+                                   jump_mult=float("inf"), dips_only=True)
+    assert len(out) == 2 and 330 < total(out) < 351

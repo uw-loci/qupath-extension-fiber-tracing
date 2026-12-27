@@ -503,14 +503,15 @@ def _try_import_pipeline(repo_root: Path) -> bool:
 # ---------------------------------------------------------------------------
 # Geometry helpers
 # ---------------------------------------------------------------------------
-def _valley_cut_edges(pts, smooth, thr, valley_frac, win_px=12.0, step=1.0):
-    """Edges where a fibre's path crosses a darker seam between two bright stretches.
+def _valley_dips(pts, smooth, thr, valley_frac, win_px=12.0, step=1.0):
+    """Where a fibre's path crosses a darker seam between two bright stretches.
 
     FIRE steps are only a few px, so a hop between neighbouring bundles is a WALK of short edges,
     invisible to per-edge tests. Resample the path every `step` px, read the lightly smoothed
     intensity, and flag a dip whose value is <= valley_frac x the dimmer of the brightest intensity
-    within `win_px` on each side (both sides on collagen, i.e. > thr). Each contiguous dip is cut once,
-    at the edge containing its minimum.
+    within `win_px` on each side (both sides on collagen, i.e. > thr).
+
+    Returns one (start, lowest, end) per contiguous dip, as distances along the path.
     """
     p = np.asarray(pts, dtype=float)
     if len(p) < 2:
@@ -537,7 +538,7 @@ def _valley_cut_edges(pts, smooth, thr, valley_frac, win_px=12.0, step=1.0):
         ref = min(left, right)
         if ref > thr and prof[i] <= valley_frac * ref:
             flag[i] = True
-    edges = []
+    dips = []
     i = 0
     while i < m:
         if flag[i]:
@@ -545,12 +546,33 @@ def _valley_cut_edges(pts, smooth, thr, valley_frac, win_px=12.0, step=1.0):
             while j + 1 < m and flag[j + 1]:
                 j += 1
             k = i + int(np.argmin(prof[i:j + 1]))
-            e = int(np.searchsorted(cum, t[k], side="right") - 1)
-            edges.append(min(max(e, 0), len(p) - 2))
+            dips.append((float(t[i]), float(t[k]), float(t[j])))
             i = j + 1
         else:
             i += 1
-    return edges
+    return dips
+
+
+def _valley_cut_edges(pts, smooth, thr, valley_frac):
+    """The edges holding the lowest point of each dip of `_valley_dips`."""
+    p = np.asarray(pts, dtype=float)
+    cum = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+    return [min(max(int(np.searchsorted(cum, low, side="right") - 1), 0), len(p) - 2)
+            for _, low, _ in _valley_dips(pts, smooth, thr, valley_frac)]
+
+
+def _remove_spans(pts, spans):
+    """The pieces of a polyline left after removing the (start, end) stretches of its length."""
+    p = np.asarray(pts, dtype=float)
+    cum = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+    pieces, pos = [], 0.0
+    for a, b in sorted(spans) + [(cum[-1], cum[-1])]:
+        if a - pos > 1.0:
+            inner = p[(cum > pos) & (cum < a)].tolist()
+            ends = [[float(np.interp(d, cum, p[:, k])) for k in (0, 1)] for d in (pos, a)]
+            pieces.append([ends[0]] + inner + [ends[1]])
+        pos = max(pos, b)
+    return pieces
 
 
 def _snap_to_centerline(fibers, image, thr, search_px=6, penalty=0.15, iters=3, step_px=2.0):
@@ -638,8 +660,12 @@ def _snap_to_centerline(fibers, image, thr, search_px=6, penalty=0.15, iters=3, 
     return out
 
 
+# Brightness above this many times the threshold counts no further when looking for a dark seam.
+_VALLEY_BRIGHT = 5.0
+
+
 def _split_bridging_fibers(fibers, image, thr, min_edge_px=8.0, gap_frac=0.4,
-                           jump_mult=4.0, min_jump_px=20.0, valley_frac=0.55):
+                           jump_mult=4.0, min_jump_px=20.0, valley_frac=0.55, dips_only=False):
     """Cut spurious long "jump" edges out of a fibre, splitting it into separate fibres.
 
     FIRE's extension search radius scales with the local fibre width (distance-map value), so a vertex
@@ -657,6 +683,11 @@ def _split_bridging_fibers(fibers, image, thr, min_edge_px=8.0, gap_frac=0.4,
        dips to <= `valley_frac` of the dimmer end (10th percentile of a lightly smoothed profile). That
        is a hop from one bundle to a NEIGHBOURING bundle through the darker seam between them -- the
        seam can stay above threshold where bundles touch, so test 1 misses it. valley_frac<=0 disables.
+       Brightness counts up to _VALLEY_BRIGHT x `thr`: a very bright fibre that dims and is still far
+       above the threshold has not crossed a seam.
+
+    dips_only: remove just the dark stretch, not the edge that holds it. For tracers whose edges are
+    long straight stretches of a real fibre (Centerline) rather than steps or links.
 
     Well-behaved fibres are untouched. Runs on OUR side so tme-quant stays vanilla.
     """
@@ -667,7 +698,7 @@ def _split_bridging_fibers(fibers, image, thr, min_edge_px=8.0, gap_frac=0.4,
     if valley_frac and valley_frac > 0:
         try:
             from scipy.ndimage import gaussian_filter
-            smooth = gaussian_filter(np.asarray(image, dtype=np.float32), 1.5)
+            smooth = gaussian_filter(np.minimum(np.asarray(image, dtype=np.float32), _VALLEY_BRIGHT * thr), 1.5)
         except Exception:  # noqa: BLE001
             smooth = None
     out = []
@@ -686,6 +717,7 @@ def _split_bridging_fibers(fibers, image, thr, min_edge_px=8.0, gap_frac=0.4,
             if med > 0:
                 jump_len = max(jump_mult * med, min_jump_px)
         cuts = []
+        spans = []
         for i in range(len(pts) - 1):
             seglen = seglens[i]
             if seglen >= jump_len:      # test 2: geometry — a lone huge step among small ones
@@ -698,6 +730,7 @@ def _split_bridging_fibers(fibers, image, thr, min_edge_px=8.0, gap_frac=0.4,
             n = max(1, int(seglen))
             below = 0
             total = 0
+            dark = []
             for k in range(n + 1):
                 t = k / n
                 xc = int(x0 + (x1 - x0) * t)
@@ -706,21 +739,28 @@ def _split_bridging_fibers(fibers, image, thr, min_edge_px=8.0, gap_frac=0.4,
                     total += 1
                     if image[yc, xc] < thr:
                         below += 1
+                        dark.append(t)
             if total and below / total >= gap_frac:
                 cuts.append(i)  # drop the edge between vertex i and i+1
-                continue
-            pass  # (valley crossings are detected along the whole path below)
-        if smooth is not None:
+                at = sum(seglens[:i])
+                spans.append((at + dark[0] * seglen, at + dark[-1] * seglen))
+        # valley crossings are detected along the whole path
+        if smooth is not None and dips_only:
+            spans += [(a, b) for a, _, b in _valley_dips(pts, smooth, thr, valley_frac)]
+        elif smooth is not None:
             cuts = sorted(set(cuts) | set(_valley_cut_edges(pts, smooth, thr, valley_frac)))
-        if not cuts:
+        if not (spans if dips_only else cuts):
             out.append(f)
             continue
-        pieces = []
-        start = 0
-        for c in cuts:
-            pieces.append(pts[start:c + 1])
-            start = c + 1
-        pieces.append(pts[start:])
+        if dips_only:
+            pieces = _remove_spans(pts, spans)
+        else:
+            pieces = []
+            start = 0
+            for c in cuts:
+                pieces.append(pts[start:c + 1])
+                start = c + 1
+            pieces.append(pts[start:])
         for pc in pieces:
             if len(pc) < 2:
                 continue
@@ -3022,6 +3062,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
             # simplified, so a long step there is a straight stretch of a real fiber.
             jump_mult=float("inf") if use_centerline
             else _cfg(meta, "split_jump_mult", "FIBER_TRACING_SPLIT_JUMP_MULT", 4.0),
+            dips_only=use_centerline,
             valley_frac=_cfg(meta, "split_valley_frac", "FIBER_TRACING_SPLIT_VALLEY_FRAC", 0.55))
         if len(fibers) != before_split:
             logger.info("Bridge split: %d -> %d fibers (cut cross-gap links).",

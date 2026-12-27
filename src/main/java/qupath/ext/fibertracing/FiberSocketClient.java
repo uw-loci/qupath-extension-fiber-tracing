@@ -180,10 +180,10 @@ public final class FiberSocketClient {
     /**
      * Run a parameter grid search on one (small) region and return ranked results.
      *
-     * @param region the region pixels (PNG-encoded on the wire), prescaled 0-255
+     * @param region the region pixels in the image's own values
      * @param metaJson JSON with {@code grid}, {@code base_overrides},
      *     {@code gt_lines} (optional ground-truth polylines in region-local px),
-     *     {@code prescaled}, and scoring params
+     *     the threshold and white point, and scoring params
      */
     GridSearchResponse gridSearch(NativeTile region, String metaJson)
             throws IOException {

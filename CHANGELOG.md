@@ -2,12 +2,42 @@
 
 ## Unreleased
 
+Update the extension jar and the server files together, and restart the fiber server. The new
+extension stops with a message if the server is older. The new server still accepts the older
+extension and traces as it did before, apart from the fixes for lost fibers below.
+
+**The tracers work on the image's own pixel values. Results change.** Before, every tile was turned
+into an 8-bit image from 0 to the White point first. That made everything brighter than the White
+point the same white, and rounded the threshold. Now 8-bit, 16-bit and floating-point images are
+traced as they are:
+- The mask is exactly the pixels above the **Background threshold** you typed, in the preview and in
+  the run. Before, it started about 1 % above it with the automatic White point and 12 % above it with
+  a White point of 38 x the threshold.
+- The **White point** no longer clips anything. FIRE and Centerline give the same fibers at any
+  value. For Flow it sets how bright a fiber must be to be trusted fully.
+- Bright bundles keep their brightness differences, which changes the **Flow** tracer most.
+
+**Long, straight fibers are no longer lost.** Three separate mistakes removed them:
+- **Centerline** deleted long straight stretches, because it took the long step between two points
+  of a straight line for a false link. Four clean straight test lines came back empty.
+- In a region of several tiles, a long fiber across a tile border could be dropped by both tiles.
+  This affected mainly Centerline.
+- Where **Centerline** crossed a dark gap or a dark seam between bundles, it deleted the whole
+  straight stretch around it. Now it removes only the dark part.
+
+**The minimum length is applied after the tiles are joined.** Before, each tile dropped its short
+pieces first, also those that continue in the next tile. It matters when the minimum length is near
+or above 96 pixels.
+
+**When the fiber server is not running,** a script now stops and says so. Before, it reported tiles
+that were "too dense" and returned no fibers.
+
 **Run checks: warnings about problems that make a run's numbers unsafe to compare.** Every run is
 now checked, and one window at the end names the images, the measured number, the limit and what to
 do. The checks never change a fiber, a setting or a threshold, and never stop a run. They cover a
 result that depends strongly on the exact threshold, debris, a threshold set on another kind of
-image, collagen brighter than the White point, area that was never imaged, too few fibers to call
-them aligned, regions with no fiber, and batches with mixed pixel sizes.
+image, saturated images, area that was never imaged, too few fibers to call them aligned, regions
+with no fiber, and batches with mixed pixel sizes.
 - All are on by default, with one master switch and one switch per check in **Preferences > Fiber
   Tracing: Run checks**.
 - A preview only names the checks in its status line. Scripts write them to QuPath's log.

@@ -584,15 +584,14 @@ public final class FiberAnalysisDialog {
         whitePointSpinner = spinnerD(0.0, Math.max(1.0, statMaxNative * 10.0),
                 Math.max(0.0, FiberSocketPreferences.whitePointProperty().get()), step);
         whitePointSpinner.setTooltip(ttip(
-                "Intensity (native units) that becomes white in the image the tracers work on. "
-                        + "Everything is scaled from 0 to this value, the SAME for every image, region "
-                        + "and tile, so brightness differences between images stay real and a bright "
-                        + "speck of debris cannot dim the collagen. Brighter pixels clip to white.\n"
-                        + "0 = automatic: 5 x the Background threshold (keeps typical collagen, which "
-                        + "reaches about 4-5 x the threshold, below white).\n"
-                        + "HIGHER keeps more contrast inside very bright bundles; LOWER spreads dim "
-                        + "fibers over more gray levels. Keep it the same for every image taken with "
-                        + "the same method and settings."));
+                "Flow tracer: how bright (native units) a fiber must be for Flow to trust it fully. "
+                        + "FIRE and Centerline give the same fibers at any value. It also sets what is "
+                        + "drawn white in the previews. No pixel is clipped, and it does not move the "
+                        + "Background threshold.\n"
+                        + "0 = automatic: 5 x the Background threshold.\n"
+                        + "HIGHER makes Flow stop sooner on dim fibers; LOWER makes it follow them "
+                        + "further. Keep it the same for every image taken with the same method and "
+                        + "settings."));
         whitePointSpinner.valueProperty().addListener((o, ov, nv) -> {
             FiberSocketPreferences.whitePointProperty().set(nv == null ? 0.0 : nv);
             updateThresholdFeedback();
@@ -2085,8 +2084,7 @@ public final class FiberAnalysisDialog {
     /** Read a whole-region sample of the channel and compute its stats. */
     private void computeStats(int channel) {
         try {
-            // These stats feed the threshold control's range and the "% above" readout only; the
-            // 8-bit range sent to the tracers is fixed and never comes from this sample.
+            // These stats feed the threshold control's range and the "% above" readout only.
             // Sample at the SELECTED downsample when the region is small enough to preview faithfully
             // (so "% above" matches what the tracers see); for a large region fall back to a coarser,
             // bounded sample -- the same resolution as the too-large thumbnail.
@@ -2953,8 +2951,6 @@ public final class FiberAnalysisDialog {
         meta.addProperty("use_ct_reconstruction", false);
         meta.addProperty("has_mask", hasMask);
         meta.addProperty("distance_threshold", tacsZoneAnalysedPx);
-        // Images are pre-scaled to 0-255 with a GLOBAL reference, so the server must
-        // NOT re-normalise per tile (that is what amplified noise in black borders).
         FiberParams.addPixelScale(meta, currentThresholdNative(), whitePointNative());
         meta.addProperty("adaptive_dense", FiberSocketPreferences.adaptiveDenseTilesProperty().get());
         // Experimental grayscale ridge/vesselness pre-filter (server-side). Sends the
@@ -4073,8 +4069,8 @@ public final class FiberAnalysisDialog {
                 final int overall = prog.addStep("Overall progress",
                         "Fiber-detection tiles across ALL selected images/regions.");
                 prog.running(overall, "counting tiles…");
-                int s1 = prog.addStep("Counting tiles", "Every image uses the same fixed intensity range "
-                        + "(0 to the White point); this step only sizes the run.");
+                int s1 = prog.addStep("Counting tiles", "Every image uses the same threshold and White "
+                        + "point; this step only sizes the run.");
                 prog.running(s1, "");
                 final long[] tileTotal = {0};
                 computeGlobalNorm(entries, regions, channel, prog, s1, downsample, tileTotal);
@@ -6038,7 +6034,7 @@ public final class FiberAnalysisDialog {
           .append("   Ridge: ").append(ridgeCheck != null && ridgeCheck.isSelected())
           .append("   Two-pass: ").append(twoPassCheck != null && twoPassCheck.isSelected()).append("\n");
         if (dbg != null) {
-            sb.append("Server threshold used (0-255): ").append(dbg.thresh)
+            sb.append("Server threshold used (White point = 255): ").append(dbg.thresh)
               .append("   Foreground fraction: ").append(dbg.foregroundFrac)
               .append("   Distance-map max: ").append(dbg.distMax).append("\n");
         }
