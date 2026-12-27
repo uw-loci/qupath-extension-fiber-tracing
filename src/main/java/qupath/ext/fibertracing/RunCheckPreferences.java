@@ -27,9 +27,8 @@ final class RunCheckPreferences {
                 + " the median fiber pixel."},
         {"G3", "Wrong kind of image (G3)", "Warn when an image's channel name, pixel type or image type differs"
                 + " from the image the threshold was set on."},
-        {"G4", "Clipped collagen (G4)", "Warn when more than the limits below of the fiber pixels are at the"
-                + " image's largest value (saturated; every tracer), or at or above the White point (Flow tracer"
-                + " only: FIRE and Centerline traces do not depend on it)."},
+        {"G4", "Saturated fiber (G4)", "Warn when more than the limit below of the fiber pixels are at the"
+                + " largest value the image's pixel type holds (saturated)."},
         {"G5", "Empty area (G5)", "Warn when more than the limit below of an analyzed region lies in 16 x 16"
                 + " pixel blocks that are 0 in every channel (never imaged)."},
         {"G6", "Too few fibers for alignment (G6)", "Warn when a region's fibers share a direction no more than"
@@ -52,8 +51,6 @@ final class RunCheckPreferences {
     private static final DoubleProperty G1 = PathPrefs.createPersistentPreference(PREFIX + "G1.limitPercent", 50.0);
     private static final DoubleProperty G2 = PathPrefs.createPersistentPreference(PREFIX + "G2.limitRatio", 15.0);
     private static final DoubleProperty G4 = PathPrefs.createPersistentPreference(PREFIX + "G4.limitPercent", 1.0);
-    private static final DoubleProperty G4_WHITE =
-            PathPrefs.createPersistentPreference(PREFIX + "G4.whitePointLimitPercent", 5.0);
     private static final DoubleProperty G5 = PathPrefs.createPersistentPreference(PREFIX + "G5.limitPercent", 5.0);
     /** The image the current threshold was set on, as JSON; "" when none. Bookkeeping, not a setting. */
     private static final StringProperty THRESHOLD_IMAGE =
@@ -74,11 +71,6 @@ final class RunCheckPreferences {
         Settings d = Settings.defaults();
         return new Settings(ENABLED.get(), on, G1.get() / 100.0, G2.get(), G4.get() / 100.0, G5.get() / 100.0,
                 d.randomAlignedShare(), d.pixelSizeTolerance());
-    }
-
-    /** @return G4: share of fiber pixels at or above the White point that a Flow run may have */
-    static double whitePointShare() {
-        return G4_WHITE.get() / 100.0;
     }
 
     static BooleanProperty enabledProperty() {
@@ -107,10 +99,7 @@ final class RunCheckPreferences {
         }
         limit(items, G1, "G1 limit: area change (%)", "Default 50 %.");
         limit(items, G2, "G2 limit: brightest 0.1 % over median", "Default 15.");
-        limit(items, G4, "G4 limit: saturated fiber pixels (%)", "Every tracer. Default 1 %.");
-        limit(items, G4_WHITE, "G4 limit: above the White point, Flow (%)", "Flow tracer only. Default 5 %, a judgment"
-                + " between two measurements on SHG: with 5 % of the fiber pixels clipped Flow's traces changed little"
-                + " more than by chance, with 20-24 % about a quarter of them changed.");
+        limit(items, G4, "G4 limit: saturated fiber pixels (%)", "Default 1 %.");
         limit(items, G5, "G5 limit: never-imaged area (%)", "Default 5 %.");
     }
 

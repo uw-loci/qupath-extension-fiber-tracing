@@ -6,6 +6,7 @@ import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -17,7 +18,7 @@ import com.google.gson.JsonParser;
  *
  * <p>The conversion/threshold formulas here are copied verbatim from
  * {@code FiberAnalysisDialog} ({@code toAnalysedPx}, the {@code *AnalysedPx} clamps,
- * {@code extToCos}/{@code linkaToCos}, {@link #fixedWhitePoint}/{@link #threshIm2}, and
+ * {@code extToCos}/{@code linkaToCos}, {@link #fixedWhitePoint}, and
  * {@code buildMeta}/{@code buildPostMeta}). If the dialog's formulas ever change, update them here
  * too (a future refactor should have the dialog delegate to this class to remove the duplication).</p>
  *
@@ -266,15 +267,52 @@ public final class FiberParams {
     }
 
     /**
-     * The 0-255 threshold of the converted image for a native threshold.
+     * Adds where this tile meets its neighbors, so the server keeps short pieces that end there until
+     * the tiles are stitched. Unchanged when the region is a single tile.
      *
-     * @param thresholdNative background threshold (native units)
-     * @param whitePointNative white point from {@link #fixedWhitePoint}
-     * @return the 8-bit threshold, 0-255
+     * @param metaJson request for any tile of the run
+     * @param x0       first region x the tile owns (analysis pixels); x1, y0, y1 likewise
+     * @param tileX    region x of the tile's first column
+     * @param tileY    region y of the tile's first row
+     * @param regionW  region width; 0 when the tiles are not stitched
+     * @param regionH  region height
+     * @return the request for this tile
      */
-    public static int threshIm2(double thresholdNative, double whitePointNative) {
-        double w = whitePointNative > 0 ? whitePointNative : 1.0;
-        return clamp((int) Math.round(thresholdNative / w * 255.0), 0, 255);
+    static String withSeams(String metaJson, int x0, int x1, int y0, int y1, double tileX, double tileY,
+            int regionW, int regionH) {
+        JsonArray sx = new JsonArray();
+        JsonArray sy = new JsonArray();
+        if (regionW > 0 && regionH > 0) {
+            if (x0 > 0) {
+                sx.add(x0 - tileX);
+            }
+            if (x1 < regionW) {
+                sx.add(x1 - tileX);
+            }
+            if (y0 > 0) {
+                sy.add(y0 - tileY);
+            }
+            if (y1 < regionH) {
+                sy.add(y1 - tileY);
+            }
+        }
+        if (sx.isEmpty() && sy.isEmpty()) {
+            return metaJson;
+        }
+        JsonObject meta = JsonParser.parseString(metaJson).getAsJsonObject();
+        meta.add("seams_x", sx);
+        meta.add("seams_y", sy);
+        return meta.toString();
+    }
+
+    /**
+     * Tells the server how to read the pixels: unconverted, with the threshold and white point in the
+     * same values.
+     */
+    static void addPixelScale(JsonObject meta, double thresholdNative, double whitePointNative) {
+        meta.addProperty("pixels", "native");
+        meta.addProperty("threshold", thresholdNative);
+        meta.addProperty("white_point", whitePointNative);
     }
 
     /**
@@ -306,13 +344,11 @@ public final class FiberParams {
      */
     public String buildDetectMeta(int rx, int ry, int rw, int rh, double ds, boolean calibrated,
             double pixelSizeMicrons, String logDir, String logFile) {
-        int threshIm2 = threshIm2(thresholdNative, whitePoint());
         int ll1AnalysedPx = Math.max(1,
                 (int) Math.round(toAnalysedPx(minLengthUserUnit, ds, calibrated, pixelSizeMicrons)));
         double tacsZoneAnalysedPx = toAnalysedPx(tacsZoneUserUnit, ds, calibrated, pixelSizeMicrons);
 
         JsonObject overrides = new JsonObject();
-        overrides.addProperty("thresh_im2", threshIm2);
         overrides.addProperty("LL1", ll1AnalysedPx);
         overrides.addProperty("thresh_LMPdist",
                 Math.max(2, (int) Math.round(toAnalysedPx(seedSpacingUserUnit, ds, calibrated, pixelSizeMicrons))));
@@ -354,7 +390,7 @@ public final class FiberParams {
         meta.addProperty("use_ct_reconstruction", false);
         meta.addProperty("has_mask", false);
         meta.addProperty("distance_threshold", tacsZoneAnalysedPx);
-        meta.addProperty("prescaled", true);
+        addPixelScale(meta, thresholdNative, whitePoint());
         meta.addProperty("adaptive_dense", adaptiveDenseTiles);
         if (!"fire".equals(tracer)) {
             meta.addProperty("tracer", tracer);

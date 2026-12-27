@@ -197,9 +197,28 @@ public final class FiberEngine {
         return inside;
     }
 
+    /**
+     * The minimum length, applied after the tiles are stitched: the server passes on shorter pieces
+     * that end at a seam, because the rest of the fiber may be in the next tile.
+     *
+     * @param fibers      stitched fibers
+     * @param minLengthPx minimum length in analysis pixels
+     * @return those longer than it, renumbered
+     */
+    static List<FiberSocketClient.Fiber> dropShort(List<FiberSocketClient.Fiber> fibers, double minLengthPx) {
+        List<FiberSocketClient.Fiber> out = new ArrayList<>();
+        for (FiberSocketClient.Fiber f : fibers) {
+            if (f.lengthArc > minLengthPx) {
+                f.id = out.size();
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
     private static FiberSocketClient.AnalyzeResponse detectTile(FiberSocketClient client,
             ImageServer<BufferedImage> server, Tile tile, int tileIdx, int channel, double d,
-            String detMeta, String[] backendOut, double whitePointNative, ROI restrictRoi, RegionMeasure measure)
+            String detMeta, String[] backendOut, int regionW, int regionH, ROI restrictRoi, RegionMeasure measure)
             throws Exception {
         RegionRequest req = RegionRequest.createInstance(
                 server.getPath(), d, tile.fullX, tile.fullY, tile.fullW, tile.fullH);
@@ -207,16 +226,17 @@ public final class FiberEngine {
         if (region == null) {
             throw new RuntimeException("server.readRegion returned null for a tile");
         }
-        BufferedImage gray = ChannelExtractor.toGray(region, channel, 0.0, whitePointNative);
+        NativeTile pixels = NativeTile.of(region, channel);
         BufferedImage roiMask = null;
         if (restrictRoi != null) {
             roiMask = MaskRasterizer.rasterise(
-                    restrictRoi, tile.fullX, tile.fullY, d, gray.getWidth(), gray.getHeight());
-            applyMask(gray, roiMask);
+                    restrictRoi, tile.fullX, tile.fullY, d, pixels.width(), pixels.height());
+            pixels.keepInside(roiMask);
         }
         TracingChecks.addTile(measure, region, channel, roiMask, null, (int) tile.ox, (int) tile.oy,
                 tile.coreX0, tile.coreX1, tile.coreY0, tile.coreY1);
-        FiberSocketClient.AnalyzeResponse resp = client.analyze(gray, detMeta, null);
+        FiberSocketClient.AnalyzeResponse resp = client.analyze(pixels, FiberParams.withSeams(detMeta,
+                tile.coreX0, tile.coreX1, tile.coreY0, tile.coreY1, tile.ox, tile.oy, regionW, regionH), null);
         if (resp == null || !resp.ok) {
             return resp;
         }
@@ -254,13 +274,12 @@ public final class FiberEngine {
         int rhA = (int) Math.ceil(rh / d);
         List<Tile> tiles = computeTiles(rx, ry, rwA, rhA, server.getWidth(), server.getHeight(), d);
         String detMeta = p.buildDetectMeta(rx, ry, rw, rh, d, calibrated, pixelSizeMicrons, null, null);
-        double whitePointNative = p.whitePoint();
-        RegionMeasure measure = TracingChecks.newMeasure(server, rwA, rhA, p.thresholdNative, whitePointNative);
+        RegionMeasure measure = TracingChecks.newMeasure(server, rwA, rhA, p.thresholdNative);
         logProgress(log, String.format(
                 "Fiber Tracing: region %dx%d @(%d,%d) downsample=%s -> %d analyzed px -> %d tile(s); "
-                        + "fixed range 0-%s, threshold %s -> 8-bit %d",
-                rw, rh, rx, ry, trim(d), rwA * rhA, tiles.size(), trim(whitePointNative),
-                trim(p.thresholdNative), FiberParams.threshIm2(p.thresholdNative, whitePointNative)));
+                        + "threshold %s, white point %s",
+                rw, rh, rx, ry, trim(d), rwA * rhA, tiles.size(), trim(p.thresholdNative),
+                trim(p.whitePoint())));
 
         FiberSocketClient client = new FiberSocketClient(host, port);
         String[] backend = {"real"};
@@ -281,8 +300,8 @@ public final class FiberEngine {
             FiberSocketClient.AnalyzeResponse resp;
             try {
                 resp = detectTile(client, server, tl, t, channel, d, detMeta, backend,
-                        whitePointNative, restrictRoi, measure);
-            } catch (FiberSocketClient.FireNotInstalledException ex) {
+                        rwA, rhA, restrictRoi, measure);
+            } catch (FiberSocketClient.RunStoppedException ex) {
                 throw ex;
             } catch (Exception ex) {
                 resp = null;
@@ -348,6 +367,11 @@ public final class FiberEngine {
         if (failedTiles > 0) {
             logger.warn("{} of {} tiles were too dense to analyze even after auto-coarsening seeds.",
                     failedTiles, tiles.size());
+        }
+        if (tiles.size() > 1) {
+            List<FiberSocketClient.Fiber> longEnough = dropShort(finalFibers, minLenPx);
+            totalLenDropped += finalFibers.size() - longEnough.size();
+            finalFibers = longEnough;
         }
         AnalyzeResult ar = new AnalyzeResult(finalFibers, backend[0], tiles.size());
         ar.failedTiles = failedTiles;

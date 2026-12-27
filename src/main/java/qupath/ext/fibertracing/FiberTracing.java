@@ -173,8 +173,7 @@ public final class FiberTracing {
                 }
                 total += objects.size();
                 findings.addAll(TracingChecks.region(regions.size() > 1 ? image + " region " + region : image,
-                        res.measure, ridge, p.tracer, res.fibers, checkSettings,
-                        RunCheckPreferences.whitePointShare()));
+                        res.measure, ridge, res.fibers, checkSettings));
                 if (res.failedTiles > 0) {
                     logger.warn("Fiber Tracing: {} of {} tile(s) in region ({},{}) {}x{} failed (too dense or too "
                             + "connected to trace at this threshold) and have no fibers. Raise the Background "
@@ -184,7 +183,7 @@ public final class FiberTracing {
                 logger.info("Fiber Tracing: region ({},{}) {}x{} -> {} {}", rx, ry, rw, rh, objects.size(),
                         p.createDetections ? "detections" : "annotations");
             }
-        } catch (FiberSocketClient.FireNotInstalledException ex) {
+        } catch (FiberSocketClient.RunStoppedException ex) {
             throw new RuntimeException("Fiber Tracing fiber detection failed: " + ex.getMessage(), ex);
         } catch (Exception ex) {
             throw new RuntimeException("Fiber Tracing fiber detection failed: " + ex.getMessage()

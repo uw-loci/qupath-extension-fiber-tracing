@@ -18,7 +18,6 @@ public final class RegionMeasure {
     private final int regionW;
     private final int regionH;
     private final double cut;
-    private final double whitePoint;
     private final double typeMax;
     private final double binWidth;
 
@@ -26,22 +25,19 @@ public final class RegionMeasure {
     private long zonePx;
     private long emptyPx;
     private long fiberPx;
-    private long whitePx;
     private long saturatedPx;
 
     /**
      * @param regionW    region width in analysis pixels
      * @param regionH    region height in analysis pixels
      * @param cut        lowest value that counts as fiber (native units)
-     * @param whitePoint value drawn as white, and above which contrast is lost (native units)
      * @param typeMax    largest value the pixel type holds, or infinity
      * @param integer    true for whole-number pixel types (one bin per value)
      */
-    public RegionMeasure(int regionW, int regionH, double cut, double whitePoint, double typeMax, boolean integer) {
+    public RegionMeasure(int regionW, int regionH, double cut, double typeMax, boolean integer) {
         this.regionW = regionW;
         this.regionH = regionH;
         this.cut = cut;
-        this.whitePoint = whitePoint;
         this.typeMax = typeMax;
         this.binWidth = integer || !(cut > 0) ? 1.0 : cut / 256.0;
     }
@@ -77,7 +73,6 @@ public final class RegionMeasure {
         long z = 0;
         long e = 0;
         long f = 0;
-        long wh = 0;
         long sat = 0;
         for (int y = Math.max(coreY0, tileY); y < Math.min(coreY1, tileY + h); y++) {
             for (int x = Math.max(coreX0, tileX); x < Math.min(coreX1, tileX + w); x++) {
@@ -98,9 +93,6 @@ public final class RegionMeasure {
                 local[bin]++;
                 if (v >= cut) {
                     f++;
-                    if (v >= whitePoint) {
-                        wh++;
-                    }
                     if (v >= typeMax) {
                         sat++;
                     }
@@ -117,7 +109,6 @@ public final class RegionMeasure {
             zonePx += z;
             emptyPx += e;
             fiberPx += f;
-            whitePx += wh;
             saturatedPx += sat;
         }
     }
@@ -161,11 +152,6 @@ public final class RegionMeasure {
     /** @return fiber pixels */
     public synchronized long fiberPixels() {
         return fiberPx;
-    }
-
-    /** @return fiber pixels at or above the white point */
-    public synchronized long whitePixels() {
-        return whitePx;
     }
 
     /** @return fiber pixels at the pixel type's largest value */

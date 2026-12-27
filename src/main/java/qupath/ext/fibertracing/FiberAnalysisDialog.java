@@ -168,8 +168,6 @@ public final class FiberAnalysisDialog {
     private volatile Double thresholdOverrideNative;
     // Global intensity reference (native units) computed once per channel, shared by
     // every tile so the scale + threshold are consistent (no per-tile noise blow-up).
-    // The 8-bit range sent to the tracers is fixed: [0, whitePointNative()]. Never taken from the image.
-    private double normLoNative = 0;
     private double statMinNative = 0;
     private double statMaxNative = 255;
     private double[] statSampleNative = new double[0];
@@ -273,6 +271,9 @@ public final class FiberAnalysisDialog {
     private int lastFailedTiles = 0;
     /** Counts of the running analysis for the run checks; null when the checks are off. */
     private volatile RegionMeasure runMeasure;
+    /** Size of the region whose tiles are stitched after tracing; 0 when they are not. */
+    private volatile int runWidthAnalysedPx;
+    private volatile int runHeightAnalysedPx;
     /** Run-check findings of the last preview, for a commit that reuses it. */
     private List<RunChecks.Finding> lastFindings = List.of();
     private int lastTileCount = 0;
@@ -313,12 +314,8 @@ public final class FiberAnalysisDialog {
     // Shared preview background (the globally-normalised gray image FIRE sees),
     // read once per channel/downsample and used by BOTH the live threshold mask and
     // the fiber preview. lastBgRatio = analysisDownsample / backgroundDownsample.
-    private BufferedImage lastBgGray;
-    /** The native white point {@link #lastBgGray} was scaled with; its mask maps the threshold
-     *  through this same value (see {@link #displayNormHiNative}). */
-    private double lastBgWhitePointNative = 255;
-    /** The same for {@code pickedTileGray}. */
-    private double pickedTileWhitePointNative = 255;
+    /** The preview background in the image's own values; its mask uses the typed threshold. */
+    private NativeTile lastBgTile;
     private javafx.scene.image.Image lastBgFx;
     private int lastBgW;
     private int lastBgH;
@@ -329,12 +326,12 @@ public final class FiberAnalysisDialog {
     // the misleading whole-region mask is suppressed and the user picks one tile to preview.
     private boolean previewTooLarge = false;
     private boolean maskTileCleared = false; // "Clear overlay" pressed: show no tile mask
-    private BufferedImage pickedTileGray; // cached gray (at the selected ds) of the picked tile
-    private int pickedTileGrayIdx = -1;   // which tile pickedTileGray belongs to (-1 = none)
+    private NativeTile pickedTile; // cached pixels (at the selected ds) of the picked tile
+    private int pickedTileGrayIdx = -1;   // which tile pickedTile belongs to (-1 = none)
     private int maskTileLoadGen = 0;      // generation guard so stale tile reads are ignored
     private boolean maskTileLoading = false;
     private javafx.scene.image.Image pickedTileOverlay; // cached red overlay (rebuild only on change)
-    private int pickedTileOverlayThrGray8 = Integer.MIN_VALUE;
+    private double pickedTileOverlayThrNative = Double.NaN;
     private double pickedTileOverlaySigmaAnalysedPx = -1;
     private Button backToFullBtn;         // "Clear overlay" in the fiber-detection section
     private Button clearOverlayThreshBtn; // "Clear overlay" twin in the ① threshold section
@@ -434,7 +431,7 @@ public final class FiberAnalysisDialog {
         previewTileIdx = -1;
         previewZoom = 1.0;
         bgGen++;                 // ignore any in-flight background read from the old image
-        lastBgGray = null;
+        lastBgTile = null;
         lastBgFx = null;
         if (tuneFeedback != null) {
             tuneFeedback.setVisible(false);
@@ -583,7 +580,6 @@ public final class FiberAnalysisDialog {
         thresholdSpinner.valueProperty().addListener((o, ov, nv) -> {
             updateThresholdFeedback();
             redrawMask(); // live threshold mask update (no server / no FIRE)
-            refreshBackgroundIfThresholdNearWhitePoint();
         });
         whitePointSpinner = spinnerD(0.0, Math.max(1.0, statMaxNative * 10.0),
                 Math.max(0.0, FiberSocketPreferences.whitePointProperty().get()), step);
@@ -664,7 +660,7 @@ public final class FiberAnalysisDialog {
             updateTileSizeLabel(); // physical tile size scales with downsample
             // The stats are sampled AT the analysis downsample, so they are stale after a change:
             // without this a run used the black/white point and collagen sample of whatever
-            // downsample the dialog opened at (found as dialog-vs-headless thresh_im2 68 vs 103 on
+            // downsample the dialog opened at (found as a dialog-vs-headless difference on
             // the same region). Keep the user's native threshold, as a region change does.
             computeStats(chosenChannel());
             applyStatsToThresholdSpinner(false);
@@ -2066,15 +2062,11 @@ public final class FiberAnalysisDialog {
     /** Counts for the run checks; null when they are off, and for the second pass of a two-pass run. */
     private RegionMeasure newRunMeasure(int wAnalysedPx, int hAnalysedPx) {
         return thresholdOverrideNative != null ? null : TracingChecks.newMeasure(
-                server, wAnalysedPx, hAnalysedPx, currentThresholdNative(), whitePointNative());
+                server, wAnalysedPx, hAnalysedPx, currentThresholdNative());
     }
 
     private boolean ridgeOn() {
         return ridgeCheck != null && ridgeCheck.isSelected();
-    }
-
-    private String tracerKey() {
-        return FiberParams.tracerKey(tracerCombo == null ? null : tracerCombo.getValue());
     }
 
     /** The run checks for a run on the open image. */
@@ -2084,8 +2076,7 @@ public final class FiberAnalysisDialog {
         RunChecks.ImageKind kind = TracingChecks.kindOf(qupath.getImageData(), server, chosenChannel());
         TracingChecks.rememberThreshold(currentThresholdNative(), kind, name);
         List<RunChecks.Finding> out = new ArrayList<>(
-                TracingChecks.region(name, res.measure, ridgeOn(), tracerKey(), res.fibers, s,
-                        RunCheckPreferences.whitePointShare()));
+                TracingChecks.region(name, res.measure, ridgeOn(), res.fibers, s));
         out.addAll(TracingChecks.kinds(currentThresholdNative(), java.util.Map.of(name, kind), s));
         out.add(TracingChecks.notChecked(RunChecks.Guard.MIXED_BATCH, name, "one image", s));
         return out;
@@ -2158,7 +2149,7 @@ public final class FiberAnalysisDialog {
             return saved;
         }
         if (statSampleNative.length == 0) {
-            return normLoNative;
+            return 0.0;
         }
         double[] sorted = statSampleNative.clone();
         java.util.Arrays.sort(sorted);
@@ -2893,69 +2884,15 @@ public final class FiberAnalysisDialog {
         return ov != null ? ov : thresholdSpinner.getValue();
     }
 
-    /** Map a native-units threshold onto the fixed 0-255 scale (white point {@link #whitePointNative()}). */
-    private int threshIm2For(double thresholdNative) {
-        return threshIm2For(thresholdNative, whitePointNative());
-    }
-
-    /** Map a native-units threshold onto a 0-255 scale whose white point is {@code whitePointNative}. */
-    private int threshIm2For(double thresholdNative, double whitePointNative) {
-        double range = whitePointNative > normLoNative ? whitePointNative - normLoNative : 1.0;
-        return clamp((int) Math.round((thresholdNative - normLoNative) / range * 255.0), 0, 255);
-    }
-
-    /** Map the native-units threshold onto the global 0-255 scale used by FIRE (MASK display). */
-    private int threshIm2() {
-        return threshIm2For(currentThresholdNative());
-    }
-
-    /** White point for the live mask's grayscale: the same fixed range the tracers get. */
-    private double displayNormHiNative() {
-        return whitePointNative();
-    }
-
     /**
-     * White point of the fixed 8-bit range [0, white point] (native units) every image, region and
-     * tile is converted with: the White point setting, or 5 x the Background threshold when it is 0.
+     * White point (native units): the White point setting, or 5 x the Background threshold when it
+     * is 0. It sets the Flow tracer's confidence scale and the brightness of the previews; it does
+     * not change the threshold or clip any pixel.
      */
     private double whitePointNative() {
         double setting = whitePointSpinner != null && whitePointSpinner.getValue() != null
                 ? whitePointSpinner.getValue() : FiberSocketPreferences.whitePointProperty().get();
         return FiberParams.fixedWhitePoint(currentThresholdNative(), setting);
-    }
-
-    /**
-     * Re-read the mask background once the threshold nears the white point it was scaled with:
-     * above that point the threshold maps to 255 and nothing can be drawn.
-     */
-    private void refreshBackgroundIfThresholdNearWhitePoint() {
-        if (lastBgGray == null) {
-            return;
-        }
-        double nearWhiteNative = normLoNative + 0.95 * (lastBgWhitePointNative - normLoNative);
-        if (currentThresholdNative() >= nearWhiteNative) {
-            refreshBackground();
-        }
-    }
-
-    /** White point of the image sent to the tracers (the fixed range; {@code lo}/{@code hi} are unused). */
-    private double serverNormHiNative(double lo, double hi) {
-        return whitePointNative();
-    }
-
-    private double serverNormHiNative() {
-        return whitePointNative();
-    }
-
-    /** thresh_im2 for the SENT image, using the floored white point (so it never saturates). */
-    private int serverThreshIm2(double lo, double hi) {
-        double eh = serverNormHiNative(lo, hi);
-        double range = eh > lo ? eh - lo : 1.0;
-        return clamp((int) Math.round((currentThresholdNative() - lo) / range * 255.0), 0, 255);
-    }
-
-    private int serverThreshIm2() {
-        return serverThreshIm2(0.0, whitePointNative());
     }
 
     /** Pull the "overrides" object out of a built meta JSON, for logging what FIRE receives. */
@@ -2969,12 +2906,10 @@ public final class FiberAnalysisDialog {
     }
 
     private String buildMeta(double downsample, boolean hasMask, JsonObject extra) {
-        int threshIm2 = serverThreshIm2(); // floored so bright collagen doesn't clip to flat 255
         int ll1AnalysedPx = Math.max(1, (int) Math.round(toAnalysedPx(minLenSpinner.getValue(), downsample)));
         double tacsZoneAnalysedPx = toAnalysedPx(tacsZoneSpinner.getValue(), downsample);
 
         JsonObject overrides = new JsonObject();
-        overrides.addProperty("thresh_im2", threshIm2);
         overrides.addProperty("LL1", ll1AnalysedPx);
         overrides.addProperty("thresh_LMPdist", seedSpacingAnalysedPx(downsample));
         overrides.addProperty("sigma_im", smoothingSpinner.getValue());
@@ -3020,7 +2955,7 @@ public final class FiberAnalysisDialog {
         meta.addProperty("distance_threshold", tacsZoneAnalysedPx);
         // Images are pre-scaled to 0-255 with a GLOBAL reference, so the server must
         // NOT re-normalise per tile (that is what amplified noise in black borders).
-        meta.addProperty("prescaled", true);
+        FiberParams.addPixelScale(meta, currentThresholdNative(), whitePointNative());
         meta.addProperty("adaptive_dense", FiberSocketPreferences.adaptiveDenseTilesProperty().get());
         // Experimental grayscale ridge/vesselness pre-filter (server-side). Sends the
         // scales in ANALYSED px so they track the current downsample.
@@ -3096,11 +3031,8 @@ public final class FiberAnalysisDialog {
      * {@link #buildMeta} the run uses, so it cannot drift from what was really applied; every FIRE
      * parameter, guard, tracer choice and exclusion rule is in there under its server key.</p>
      *
-     * <p>{@code norm=} carries what the meta alone does not: the global intensity transform. The
-     * server is sent a pre-scaled 0-255 image, so {@code thresh_im2} on its own is meaningless
-     * without the {@code lo}/{@code hi} that produced it -- recovering a past run's actual
-     * threshold previously meant solving backwards from a tile's foreground percentage. Native
-     * threshold, white point and pixel size are all recorded here instead.</p>
+     * <p>{@code norm=} carries the threshold and white point in the image's own values, and the pixel
+     * size. The server gets the pixels unconverted.</p>
      *
      * <p>{@code client=} is the settings that never reach the server (output type, clipping,
      * logging), which decide what ends up in the hierarchy.</p>
@@ -3157,10 +3089,7 @@ public final class FiberAnalysisDialog {
         return sb.toString();
     }
 
-    /**
-     * The global intensity transform and the scale it is applied at: without these a recorded
-     * {@code thresh_im2} cannot be turned back into a real intensity.
-     */
+    /** Channel, region, threshold, white point and pixel size of a run, for its log. */
     private String normBlock(double d) {
         StringBuilder b = new StringBuilder();
         b.append("ch=").append(chosenChannel());
@@ -3169,10 +3098,8 @@ public final class FiberAnalysisDialog {
         b.append(" px_um=").append(pixelSizeMicrons > 0 ? trimNum(pixelSizeMicrons) : "none");
         b.append(" unit=").append(unitLabel());
         b.append(" thr_native=").append(trimNum(currentThresholdNative()));
-        b.append(" normLo=").append(trimNum(normLoNative));
         b.append(" whitePoint=").append(trimNum(whitePointNative()));
-        b.append(" serverNormHi=").append(trimNum(serverNormHiNative()));
-        b.append(" thresh_im2=").append(serverThreshIm2());
+        b.append(" pixels=native");
         if (twoPassCheck != null && twoPassCheck.isSelected() && secondThresholdSpinner != null) {
             b.append(" thr2_native=").append(trimNum(secondThresholdSpinner.getValue()));
         }
@@ -3276,7 +3203,7 @@ public final class FiberAnalysisDialog {
             statusAsync(s);
             previewLog.line(s);
         };
-        final double bgWhitePointNative = displayNormHiNative();
+        final double bgWhitePointNative = whitePointNative();
         new Thread(() -> {
             try {
                 if (!guardHeavyRun(channel, downsample,
@@ -3307,11 +3234,10 @@ public final class FiberAnalysisDialog {
                 double bgDown = downsample * bgFactor;
                 BufferedImage bgRegion = server.readRegion(
                         RegionRequest.createInstance(server.getPath(), bgDown, rx, ry, rw, rh));
-                BufferedImage bgGray = ChannelExtractor.toGray(
-                        bgRegion, channel, normLoNative, bgWhitePointNative);
-                final var fxImg = ChannelExtractor.toFxImage(bgGray);
-                final int gw = bgGray.getWidth();
-                final int gh = bgGray.getHeight();
+                NativeTile bgTile = NativeTile.of(bgRegion, channel);
+                final var fxImg = ChannelExtractor.toFxImage(bgTile.toDisplay(bgWhitePointNative));
+                final int gw = bgTile.width();
+                final int gh = bgTile.height();
                 final double bgRatio = 1.0 / bgFactor;
                 final String fb = res.backend;
                 final int n = res.fibers.size();
@@ -3319,8 +3245,7 @@ public final class FiberAnalysisDialog {
                 final boolean whole = wholeRegion;
                 final String diag = diagnostics(res) + TracingChecks.brief(findings);
                 Platform.runLater(() -> {
-                    lastBgGray = bgGray;
-                    lastBgWhitePointNative = bgWhitePointNative;
+                    lastBgTile = bgTile;
                     lastBgFx = fxImg;
                     lastBgW = gw;
                     lastBgH = gh;
@@ -3340,7 +3265,7 @@ public final class FiberAnalysisDialog {
                     }
                 });
             } catch (Exception ex) {
-                if (ex instanceof FiberSocketClient.FireNotInstalledException) {
+                if (ex instanceof FiberSocketClient.RunStoppedException) {
                     logger.warn("Preview stopped: {}", ex.getMessage());
                 } else {
                     logger.error("Preview failed", ex);
@@ -3469,12 +3394,12 @@ public final class FiberAnalysisDialog {
         final ROI roi;
         final int px, py, pw, ph;
         final double searchDown;
-        final BufferedImage maskedGray;
+        final NativeTile maskedGray;
         final JsonArray gt;
         final java.util.List<GtInfo> gtInfo; // parallel to gt: name + centroid of each GT line
         final int inRoiPx;
         Piece(ROI roi, int px, int py, int pw, int ph, double searchDown,
-                BufferedImage maskedGray, JsonArray gt, java.util.List<GtInfo> gtInfo, int inRoiPx) {
+                NativeTile maskedGray, JsonArray gt, java.util.List<GtInfo> gtInfo, int inRoiPx) {
             this.roi = roi; this.px = px; this.py = py; this.pw = pw; this.ph = ph;
             this.searchDown = searchDown; this.maskedGray = maskedGray; this.gt = gt;
             this.gtInfo = gtInfo; this.inRoiPx = inRoiPx;
@@ -3797,7 +3722,7 @@ public final class FiberAnalysisDialog {
      * image's server and closes it in a finally (the cohort handle-leak gotcha).
      */
     private List<Piece> gatherProjectTuningPieces(List<ProjectImageEntry<BufferedImage>> entries,
-            java.util.Set<PathClass> classes, int channel, double gLo, double gHi,
+            java.util.Set<PathClass> classes, int channel,
             StepProgress prog, int step) throws Exception {
         List<Piece> pieces = new ArrayList<>();
         int i = 0;
@@ -3811,7 +3736,7 @@ public final class FiberAnalysisDialog {
                 PathObjectHierarchy h = id.getHierarchy();
                 for (PathObject a : trainingAreaObjects(h, classes)) {
                     for (ROI part : splitContiguous(a.getROI())) {
-                        Piece p = buildPieceFrom(srv, h, part, channel, gLo, gHi);
+                        Piece p = buildPieceFrom(srv, h, part, channel);
                         if (p != null) {
                             pieces.add(p);
                         }
@@ -3897,12 +3822,11 @@ public final class FiberAnalysisDialog {
         final int channel = chosenChannel();
         new Thread(() -> {
             try {
-                final double whiteNative = whitePointNative();
                 int s2 = prog.addStep("Gathering training regions", "Reading each training annotation "
                         + "and its traced fibers, all with the same fixed intensity range.");
                 prog.running(s2, "");
                 List<Piece> pieces = gatherProjectTuningPieces(
-                        entries, classes, channel, 0.0, whiteNative, prog, s2);
+                        entries, classes, channel, prog, s2);
                 int totalGt = pieces.stream().mapToInt(p -> p.gt.size()).sum();
                 if (pieces.isEmpty()) {
                     prog.error(s2, "no training regions found");
@@ -4048,7 +3972,7 @@ public final class FiberAnalysisDialog {
         // Snapshot the dialog's context so we can restore it after the (context-swapping) run.
         final ImageServer<BufferedImage> oServer = server;
         final int oRx = rx, oRy = ry, oRw = rw, oRh = rh;
-        final double oNormLoNative = normLoNative, oPix = pixelSizeMicrons;
+        final double oPix = pixelSizeMicrons;
         final boolean oCal = calibrated;
         final Project<BufferedImage> logProject = qupath.getProject();
         final java.nio.file.Path logDir =
@@ -4240,8 +4164,7 @@ public final class FiberAnalysisDialog {
                                         runLog.line(rTag + ": " + m);
                                     });
                             findings.addAll(TracingChecks.region(regs.size() > 1 ? rTag : nm, res.measure,
-                                    ridgeOn(), tracerKey(), res.fibers, checkSettings,
-                                    RunCheckPreferences.whitePointShare()));
+                                    ridgeOn(), res.fibers, checkSettings));
                             kinds.put(nm, TracingChecks.kindOf(id, srv, channel));
                             pixelSizes.put(nm, calibrated ? pixelSizeMicrons * downsample : Double.NaN);
                             settingKeys.put(nm, calibrated ? "microns" : "pixels");
@@ -4278,7 +4201,7 @@ public final class FiberAnalysisDialog {
                             srv.close();
                         }
                         break;
-                    } catch (FiberSocketClient.FireNotInstalledException ex) {
+                    } catch (FiberSocketClient.RunStoppedException ex) {
                         prog.error(si, ex.getMessage());
                         throw ex; // the same for every image: stop the batch here
                     } catch (Exception ex) {
@@ -4321,7 +4244,7 @@ public final class FiberAnalysisDialog {
                             bft > 0 ? bft + " tile(s) in: " + bfi : null, checkText);
                 });
             } catch (Exception ex) {
-                if (ex instanceof FiberSocketClient.FireNotInstalledException) {
+                if (ex instanceof FiberSocketClient.RunStoppedException) {
                     logger.warn("Batch analysis stopped: {}", ex.getMessage());
                 } else {
                     logger.error("Batch analysis failed", ex);
@@ -4343,7 +4266,6 @@ public final class FiberAnalysisDialog {
                 ry = oRy;
                 rw = oRw;
                 rh = oRh;
-                normLoNative = oNormLoNative;
                 pixelSizeMicrons = oPix;
                 calibrated = oCal;
                 final boolean wasStopped = batchCancel.get();
@@ -4568,7 +4490,7 @@ public final class FiberAnalysisDialog {
 
     /** Read one piece's masked gray (out-of-ROI zeroed) + its ground-truth lines. */
     private Piece buildPiece(ROI roi, int channel) throws Exception {
-        return buildPieceFrom(server, hierarchy, roi, channel, 0.0, whitePointNative());
+        return buildPieceFrom(server, hierarchy, roi, channel);
     }
 
     /**
@@ -4578,7 +4500,7 @@ public final class FiberAnalysisDialog {
      * consistent intensity scale (no per-image/per-annotation normalization).
      */
     private Piece buildPieceFrom(ImageServer<BufferedImage> srv, PathObjectHierarchy h, ROI roi,
-            int channel, double gNormLoNative, double gNormHiNative) throws Exception {
+            int channel) throws Exception {
         int px = (int) Math.floor(roi.getBoundsX());
         int py = (int) Math.floor(roi.getBoundsY());
         int pw = (int) Math.ceil(roi.getBoundsWidth());
@@ -4592,34 +4514,14 @@ public final class FiberAnalysisDialog {
         if (region == null) {
             return null;
         }
-        BufferedImage gray = ChannelExtractor.toGray(region, channel, gNormLoNative, serverNormHiNative(gNormLoNative, gNormHiNative));
-        BufferedImage mask = MaskRasterizer.rasterise(roi, px, py, sd, gray.getWidth(), gray.getHeight());
-        int inRoi = applyMask(gray, mask);
+        NativeTile gray = NativeTile.of(region, channel);
+        int inRoi = gray.keepInside(MaskRasterizer.rasterise(roi, px, py, sd, gray.width(), gray.height()));
         if (inRoi <= 0) {
             return null;
         }
         java.util.List<GtInfo> gtInfo = new ArrayList<>();
         JsonArray gt = collectGroundTruthLines(h, roi, px, py, sd, gtInfo);
         return new Piece(roi, px, py, pw, ph, sd, gray, gt, gtInfo, inRoi);
-    }
-
-    /** Zero every gray sample outside the ROI mask; returns the in-ROI pixel count. */
-    private static int applyMask(BufferedImage gray, BufferedImage mask) {
-        int w = gray.getWidth();
-        int h = gray.getHeight();
-        var graster = gray.getRaster();
-        int[] gs = graster.getSamples(0, 0, w, h, 0, (int[]) null);
-        int[] ms = mask.getRaster().getSamples(0, 0, w, h, 0, (int[]) null);
-        int inside = 0;
-        for (int i = 0; i < gs.length; i++) {
-            if (ms[i] < 128) {
-                gs[i] = 0;
-            } else {
-                inside++;
-            }
-        }
-        graster.setSamples(0, 0, w, h, 0, gs);
-        return inside;
     }
 
     /**
@@ -4660,9 +4562,9 @@ public final class FiberAnalysisDialog {
         double linkFixDeg = clampD(linkAngleSpinner.getValue(), 0, 89);
         double xlinkBoxFixAnalysedPx = xlinkBox0AnalysedPx;
 
-        logger.info("SUGGEST start (two-stage): pieces={} supervised={} | FIXED thr_im2={} "
+        logger.info("SUGGEST start (two-stage): pieces={} supervised={} | FIXED threshold={} "
                 + "sigma_im={} downsample={} minLen={}{} | countTol={}% maxRounds={}",
-                pieces.size(), supervised, threshIm2(), smoothingSpinner.getValue(),
+                pieces.size(), supervised, currentThresholdNative(), smoothingSpinner.getValue(),
                 downsampleSpinner.getValue(), minLenSpinner.getValue(), unitLabel(),
                 Math.round(countTol * 100), maxRounds);
         for (Piece p : pieces) {
@@ -5090,7 +4992,6 @@ public final class FiberAnalysisDialog {
 
         JsonObject base = new JsonObject(); // fixed knobs (incl. the user-set, previewable ones)
         base.addProperty("LL1", ll1AnalysedPx);
-        base.addProperty("thresh_im2", serverThreshIm2());     // FIXED — floored so bright collagen keeps gradient
         base.addProperty("sigma_im", smoothingSpinner.getValue()); // FIXED — set by eye via the mask
         // s_xlinkbox (Cross-link box) and thresh_Dxlink (Nucleation) are now SEARCHED (see grid).
         base.addProperty("sigma_d", distSmoothSpinner.getValue());
@@ -5132,7 +5033,7 @@ public final class FiberAnalysisDialog {
         grid.add("s_xlinkbox", xboxA);
 
         JsonObject meta = new JsonObject();
-        meta.addProperty("prescaled", true);
+        FiberParams.addPixelScale(meta, currentThresholdNative(), whitePointNative());
         meta.add("base_overrides", base);
         meta.add("grid", grid);
         meta.add("gt_lines", gtLines);
@@ -5494,23 +5395,25 @@ public final class FiberAnalysisDialog {
         if (region == null) {
             throw new RuntimeException("server.readRegion returned null for a tile");
         }
-        BufferedImage gray = ChannelExtractor.toGray(region, channel, normLoNative, serverNormHiNative());
+        NativeTile pixels = NativeTile.of(region, channel);
         // Restrict-to-object: zero pixels outside the run's ROI so FIRE never nucleates outside it.
         BufferedImage roiMask = null;
         if (runRestrictRoi != null) {
             roiMask = MaskRasterizer.rasterise(
-                    runRestrictRoi, tile.fullX, tile.fullY, d, gray.getWidth(), gray.getHeight());
-            applyMask(gray, roiMask);
+                    runRestrictRoi, tile.fullX, tile.fullY, d, pixels.width(), pixels.height());
+            pixels.keepInside(roiMask);
         }
         // Exclusion regions for THIS tile ("don't trace here"). Built per tile from the loaded
         // regions; detMeta's has_exclude_mask was set for the whole run, so when exclusion is
         // active every tile sends one (all-black where no region reaches).
         BufferedImage excludeMask = exclusionSection == null ? null
                 : exclusionSection.maskForTile(tile.fullX, tile.fullY, d,
-                        gray.getWidth(), gray.getHeight(), pixelSizeMicrons);
+                        pixels.width(), pixels.height(), pixelSizeMicrons);
         TracingChecks.addTile(runMeasure, region, channel, roiMask, excludeMask, (int) tile.ox, (int) tile.oy,
                 tile.coreX0, tile.coreX1, tile.coreY0, tile.coreY1);
-        FiberSocketClient.AnalyzeResponse resp = client.analyze(gray, detMeta, null, excludeMask);
+        FiberSocketClient.AnalyzeResponse resp = client.analyze(pixels, FiberParams.withSeams(detMeta,
+                tile.coreX0, tile.coreX1, tile.coreY0, tile.coreY1, tile.ox, tile.oy, runWidthAnalysedPx,
+                runHeightAnalysedPx), null, excludeMask);
         if (resp == null || !resp.ok) {
             return resp; // caller decides (skip the tile); null = no response
         }
@@ -5615,10 +5518,12 @@ public final class FiberAnalysisDialog {
         int rhA = (int) Math.ceil(rh / d);
         List<Tile> tiles = computeTiles(rwA, rhA, d);
         runMeasure = newRunMeasure(rwA, rhA);
+        runWidthAnalysedPx = rwA;
+        runHeightAnalysedPx = rhA;
         String detMeta = buildMeta(d, false, extra); // detection never sends a mask
-        logger.info("Analyze WHOLE region: ch={} downsample={} threshold={}(im2={}) region={}x{}@({},{}) "
+        logger.info("Analyze WHOLE region: ch={} downsample={} threshold={} region={}x{}@({},{}) "
                 + "-> {} analyzed px -> {} tile(s), tacs={}",
-                channel, d, thresholdSpinner.getValue(), serverThreshIm2(), rw, rh, rx, ry,
+                channel, d, currentThresholdNative(), rw, rh, rx, ry,
                 rwA + "x" + rhA, tiles.size(), tacs);
         FiberSocketClient client = new FiberSocketClient(
                 FiberSocketPreferences.getHost(), FiberSocketPreferences.getPort());
@@ -5678,7 +5583,7 @@ public final class FiberAnalysisDialog {
                 // A worker's failure arrives wrapped; report the cause, not the wrapper.
                 Throwable cause = ex instanceof java.util.concurrent.ExecutionException
                         && ex.getCause() != null ? ex.getCause() : ex;
-                if (cause instanceof FiberSocketClient.FireNotInstalledException fire) {
+                if (cause instanceof FiberSocketClient.RunStoppedException fire) {
                     throw fire;
                 }
                 resp = null;
@@ -5777,6 +5682,11 @@ public final class FiberAnalysisDialog {
         if (failedTiles > 0) {
             logger.warn("{} of {} tiles were too dense to analyze even after auto-coarsening seeds.",
                     failedTiles, tiles.size());
+        }
+        if (tiles.size() > 1) {
+            List<FiberSocketClient.Fiber> longEnough = FiberEngine.dropShort(finalFibers, minLenAnalysedPx);
+            totalLenDropped += finalFibers.size() - longEnough.size();
+            finalFibers = longEnough;
         }
         AnalyzeResult ar = new AnalyzeResult(finalFibers, backend[0], tiles.size());
         ar.failedTiles = failedTiles;
@@ -5923,11 +5833,13 @@ public final class FiberAnalysisDialog {
         List<Tile> tiles = computeTiles(rwA, rhA, d);
         int idx = effectivePreviewTile(tiles.size()); // the tile the user clicked (or centre)
         Tile tl = tiles.get(idx);
-        logger.info("Analyze ONE tile (preview): ch={} downsample={} threshold={}(im2={}) "
+        logger.info("Analyze ONE tile (preview): ch={} downsample={} threshold={} "
                 + "tile {}/{} full=({},{}) {}x{}",
-                channel, d, thresholdSpinner.getValue(), threshIm2(), idx + 1, tiles.size(),
+                channel, d, currentThresholdNative(), idx + 1, tiles.size(),
                 tl.fullX, tl.fullY, tl.fullW, tl.fullH);
         runMeasure = newRunMeasure(rwA, rhA);
+        runWidthAnalysedPx = 0; // one tile on its own: nothing is stitched afterwards
+        runHeightAnalysedPx = 0;
         status.accept("Detecting one preview tile...");
         String detMeta = buildMeta(d, false, extra);
         // Log the exact overrides FIRE receives (incl. any 'Extra params (JSON)' the user added)
@@ -6008,11 +5920,11 @@ public final class FiberAnalysisDialog {
                     BufferedImage treg = server.readRegion(RegionRequest.createInstance(
                             server.getPath(), d, tl.fullX, tl.fullY, tl.fullW, tl.fullH));
                     if (treg != null) {
-                        BufferedImage tg = ChannelExtractor.toGray(treg, channel, normLoNative, serverNormHiNative());
-                        javax.imageio.ImageIO.write(tg, "png",
+                        NativeTile tg = NativeTile.of(treg, channel);
+                        javax.imageio.ImageIO.write(tg.toDisplay(whitePointNative()), "png",
                                 outDir.resolve("00_gray_client.png").toFile());
                         BufferedImage mk = buildTileMaskArgb(tg, smoothingSpinner.getValue(),
-                                serverThreshIm2());
+                                currentThresholdNative());
                         if (mk != null) {
                             javax.imageio.ImageIO.write(mk, "png",
                                     outDir.resolve("00_threshold_mask_client.png").toFile());
@@ -6364,7 +6276,7 @@ public final class FiberAnalysisDialog {
         final double downsample = downsampleSpinner.getValue();
         final boolean fits = regionFitsFaithfulPreview(downsample);
         final ROI maskRoi = interactiveRestrictRoi();
-        final double whitePointNative = displayNormHiNative();
+        final double whitePointNative = whitePointNative();
         final int gen = ++bgGen;
         new Thread(() -> {
             try {
@@ -6382,21 +6294,20 @@ public final class FiberAnalysisDialog {
                 }
                 BufferedImage bgRegion = server.readRegion(
                         RegionRequest.createInstance(server.getPath(), bgDown, rx, ry, rw, rh));
-                BufferedImage bgGray = ChannelExtractor.toGray(bgRegion, channel, normLoNative, whitePointNative);
+                NativeTile bgTile = NativeTile.of(bgRegion, channel);
                 if (maskRoi != null) {
-                    applyMask(bgGray, MaskRasterizer.rasterise(
-                            maskRoi, rx, ry, bgDown, bgGray.getWidth(), bgGray.getHeight()));
+                    bgTile.keepInside(MaskRasterizer.rasterise(
+                            maskRoi, rx, ry, bgDown, bgTile.width(), bgTile.height()));
                 }
-                var fxImg = ChannelExtractor.toFxImage(bgGray);
-                int gw = bgGray.getWidth();
-                int gh = bgGray.getHeight();
+                var fxImg = ChannelExtractor.toFxImage(bgTile.toDisplay(whitePointNative));
+                int gw = bgTile.width();
+                int gh = bgTile.height();
                 double bgRatio = downsample / bgDown; // 1.0 when faithful
                 Platform.runLater(() -> {
                     if (gen != bgGen) {
                         return; // a newer read superseded this one
                     }
-                    lastBgGray = bgGray;
-                    lastBgWhitePointNative = whitePointNative;
+                    lastBgTile = bgTile;
                     lastBgFx = fxImg;
                     lastBgW = gw;
                     lastBgH = gh;
@@ -6404,7 +6315,7 @@ public final class FiberAnalysisDialog {
                     previewTooLarge = !fits;
                     maskTileCleared = false; // a fresh read shows the tile mask again
                     // Channel/downsample changed -> any cached picked-tile mask is stale.
-                    pickedTileGray = null;
+                    pickedTile = null;
                     pickedTileGrayIdx = -1;
                     pickedTileOverlay = null;
                     refreshClearOverlayUi();
@@ -6546,7 +6457,7 @@ public final class FiberAnalysisDialog {
         gc.clearRect(0, 0, cw, ch);
         gc.drawImage(lastBgFx, 0, 0, cw, ch);
         if (!previewTooLarge) {
-            // Faithful: lastBgGray is at the selected downsample, so this is exactly FIRE's foreground.
+            // Faithful: lastBgTile is at the selected downsample, so this is exactly FIRE's foreground.
             var ov = buildThresholdOverlay();
             if (ov != null) {
                 gc.drawImage(ov, 0, 0, cw, ch);
@@ -6578,7 +6489,7 @@ public final class FiberAnalysisDialog {
         }
         int idx = effectivePreviewTile(tiles.size());
         Tile t = tiles.get(idx);
-        if (pickedTileGray == null || pickedTileGrayIdx != idx) {
+        if (pickedTile == null || pickedTileGrayIdx != idx) {
             // Read on a background thread (a tile can be a few MP); redraw when it arrives. Never
             // block the FX thread on a server read -- that froze the UI and left the canvas blank.
             loadPickedTileMaskAsync(idx, t, d);
@@ -6586,12 +6497,12 @@ public final class FiberAnalysisDialog {
         }
         // Rebuild the overlay only when the tile, threshold, or smoothing changed (the per-pixel
         // build is costly at a few MP, and redrawMask runs on every zoom/pan).
-        int thr = threshIm2For(currentThresholdNative(), pickedTileWhitePointNative);
+        double thr = currentThresholdNative();
         double sig = smoothingSpinner.getValue();
-        if (pickedTileOverlay == null || pickedTileOverlayThrGray8 != thr || pickedTileOverlaySigmaAnalysedPx != sig) {
-            // gray is AT the selected ds
-            pickedTileOverlay = buildOverlayFor(pickedTileGray, 1.0, pickedTileWhitePointNative);
-            pickedTileOverlayThrGray8 = thr;
+        if (pickedTileOverlay == null || pickedTileOverlayThrNative != thr || pickedTileOverlaySigmaAnalysedPx != sig) {
+            // the tile is AT the selected ds
+            pickedTileOverlay = buildOverlayFor(pickedTile, 1.0);
+            pickedTileOverlayThrNative = thr;
             pickedTileOverlaySigmaAnalysedPx = sig;
         }
         var ov = pickedTileOverlay;
@@ -6599,7 +6510,7 @@ public final class FiberAnalysisDialog {
             return;
         }
         double s = scale * lastBgRatio;
-        // pickedTileGray spans the tile's READ extent (core + overlap); draw only its CORE sub-rect,
+        // pickedTile spans the tile's READ extent (core + overlap); draw only its CORE sub-rect,
         // positioned at the core's place on the thumbnail.
         int srcX = (int) Math.round(t.coreX0 - t.ox);
         int srcY = (int) Math.round(t.coreY0 - t.oy);
@@ -6621,30 +6532,27 @@ public final class FiberAnalysisDialog {
         maskTileLoading = true;
         pickedTileGrayIdx = idx; // mark intent so repeated redraws don't re-launch
         final int ch = chosenChannel();
-        final double lo = normLoNative;
-        final double hi = displayNormHiNative();
         final int fx = t.fullX;
         final int fy = t.fullY;
         final int fw = t.fullW;
         final int fh = t.fullH;
         new Thread(() -> {
-            BufferedImage g = null;
+            NativeTile g = null;
             try {
                 BufferedImage reg = server.readRegion(
                         RegionRequest.createInstance(server.getPath(), d, fx, fy, fw, fh));
-                g = ChannelExtractor.toGray(reg, ch, lo, hi);
+                g = NativeTile.of(reg, ch);
             } catch (Exception ex) {
                 logger.warn("Preview tile read failed: {}", ex.getMessage());
             }
-            final BufferedImage gray = g;
+            final NativeTile read = g;
             Platform.runLater(() -> {
                 maskTileLoading = false;
                 if (gen != maskTileLoadGen) {
                     return; // a newer pick/read superseded this one
                 }
-                pickedTileGray = gray;
-                pickedTileWhitePointNative = hi;
-                pickedTileGrayIdx = gray != null ? idx : -1;
+                pickedTile = read;
+                pickedTileGrayIdx = read != null ? idx : -1;
                 pickedTileOverlay = null; // force a rebuild for the new tile
                 redrawMask();
             });
@@ -6826,8 +6734,8 @@ public final class FiberAnalysisDialog {
             int rhA = (int) Math.ceil(rh / d);
             List<Tile> tiles = computeTiles(rwA, rhA, d);
             Tile tl = tiles.get(effectivePreviewTile(tiles.size()));
-            // Exactly what the server receives for this tile: read at the analysis
-            // downsample, one channel, scaled 0-255 with the global reference.
+            // A picture of what the server receives for this tile: read at the analysis downsample, one
+            // channel. The server gets the original values; the PNG shows them from 0 to the White point.
             RegionRequest req = RegionRequest.createInstance(
                     server.getPath(), d, tl.fullX, tl.fullY, tl.fullW, tl.fullH);
             BufferedImage region = server.readRegion(req);
@@ -6835,7 +6743,7 @@ public final class FiberAnalysisDialog {
                 Dialogs.showErrorMessage(TITLE, "Could not read the tile pixels.");
                 return;
             }
-            BufferedImage gray = ChannelExtractor.toGray(region, channel, normLoNative, serverNormHiNative());
+            BufferedImage gray = NativeTile.of(region, channel).toDisplay(whitePointNative());
 
             // Filename carries the full-image x,y of the tile (read origin), size, downsample.
             String defaultName = String.format(
@@ -6934,7 +6842,7 @@ public final class FiberAnalysisDialog {
      * thresholded -- matching FIRE's own {@code ims = smooth(im); imt = ims > thr}.
      */
     private javafx.scene.image.Image buildThresholdOverlay() {
-        return buildOverlayFor(lastBgGray, lastBgRatio, lastBgWhitePointNative);
+        return buildOverlayFor(lastBgTile, lastBgRatio);
     }
 
     /**
@@ -6947,86 +6855,37 @@ public final class FiberAnalysisDialog {
      * {@link #buildOverlayFor} — for painting on the QuPath viewer via {@link FiberPreviewOverlay}.
      * {@code gray} is read at the selected downsample, so no ratio scaling of sigma is needed.
      */
-    private BufferedImage buildTileMaskArgb(BufferedImage gray, double sigma, int thr) {
-        if (gray == null) {
+    private static BufferedImage buildTileMaskArgb(NativeTile tile, double sigma, double thresholdNative) {
+        if (tile == null) {
             return null;
         }
-        int w = gray.getWidth();
-        int h = gray.getHeight();
-        int[] s = gray.getRaster().getSamples(0, 0, w, h, 0, (int[]) null);
-        if (sigma > 0.05) {
-            gaussianBlur(s, w, h, sigma);
-        }
+        int w = tile.width();
+        int h = tile.height();
+        boolean[] above = tile.above(thresholdNative, sigma);
         int[] out = new int[w * h];
-        int fg = MASK_FG_ARGB; // semi-transparent violet ARGB (same as buildOverlayFor)
         for (int i = 0; i < out.length; i++) {
-            out[i] = s[i] > thr ? fg : 0;
+            out[i] = above[i] ? MASK_FG_ARGB : 0; // semi-transparent violet (same as buildOverlayFor)
         }
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         img.setRGB(0, 0, w, h, out, 0, w);
         return img;
     }
 
-    private javafx.scene.image.Image buildOverlayFor(BufferedImage gray, double ratio,
-            double whitePointNative) {
-        if (gray == null) {
+    private javafx.scene.image.Image buildOverlayFor(NativeTile tile, double ratio) {
+        if (tile == null) {
             return null;
         }
-        int w = gray.getWidth();
-        int h = gray.getHeight();
-        int[] s = gray.getRaster().getSamples(0, 0, w, h, 0, (int[]) null);
-        double sigmaBgAnalysedPx = smoothingSpinner.getValue() * ratio;
-        if (sigmaBgAnalysedPx > 0.05) {
-            gaussianBlur(s, w, h, sigmaBgAnalysedPx);
-        }
-        int thr = threshIm2For(currentThresholdNative(), whitePointNative);
+        int w = tile.width();
+        int h = tile.height();
+        boolean[] above = tile.above(currentThresholdNative(), smoothingSpinner.getValue() * ratio);
         javafx.scene.image.WritableImage img = new javafx.scene.image.WritableImage(w, h);
         javafx.scene.image.PixelWriter pw = img.getPixelWriter();
-        int fg = MASK_FG_ARGB; // semi-transparent violet ARGB
         for (int y = 0; y < h; y++) {
-            int row = y * w;
             for (int x = 0; x < w; x++) {
-                pw.setArgb(x, y, s[row + x] > thr ? fg : 0x00000000);
+                pw.setArgb(x, y, above[y * w + x] ? MASK_FG_ARGB : 0x00000000);
             }
         }
         return img;
-    }
-
-    /** In-place separable Gaussian blur on an 8-bit sample buffer (for the mask). */
-    private static void gaussianBlur(int[] img, int w, int h, double sigma) {
-        int radius = Math.max(1, (int) Math.ceil(sigma * 3));
-        double[] k = new double[radius * 2 + 1];
-        double sum = 0;
-        double s2 = 2 * sigma * sigma;
-        for (int i = -radius; i <= radius; i++) {
-            double v = Math.exp(-(i * i) / s2);
-            k[i + radius] = v;
-            sum += v;
-        }
-        for (int i = 0; i < k.length; i++) {
-            k[i] /= sum;
-        }
-        double[] tmp = new double[w * h];
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                double acc = 0;
-                for (int i = -radius; i <= radius; i++) {
-                    int xx = Math.min(w - 1, Math.max(0, x + i));
-                    acc += img[y * w + xx] * k[i + radius];
-                }
-                tmp[y * w + x] = acc;
-            }
-        }
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                double acc = 0;
-                for (int i = -radius; i <= radius; i++) {
-                    int yy = Math.min(h - 1, Math.max(0, y + i));
-                    acc += tmp[yy * w + x] * k[i + radius];
-                }
-                img[y * w + x] = (int) Math.round(acc);
-            }
-        }
     }
 
     private static Color colorFor(String tacs) {
@@ -7408,7 +7267,7 @@ public final class FiberAnalysisDialog {
                     }
                 });
             } catch (Exception ex) {
-                if (ex instanceof FiberSocketClient.FireNotInstalledException) {
+                if (ex instanceof FiberSocketClient.RunStoppedException) {
                     logger.warn("Apply to chosen area stopped: {}", ex.getMessage());
                 } else {
                     logger.error("Apply to chosen area failed", ex);
@@ -7487,7 +7346,7 @@ public final class FiberAnalysisDialog {
         final int rxL = rx;
         final int ryL = ry;
         // Snapshot the mask inputs so the worker thread can build the SAME red threshold mask the
-        // ① preview shows (blur by sigma, red where gray > threshIm2), read at the selected downsample.
+        // ① preview shows (blur by sigma, red where above the threshold), read at the selected downsample.
         final double smoothingSigmaAnalysedPx = smoothingSpinner.getValue();
         // The threshold-only viewer (stage ①) previews the 2ND-PASS threshold when two-pass is on
         // (the always-on ① mask already shows pass 1); the with-fibres viewer stays on the main one.
@@ -7495,10 +7354,6 @@ public final class FiberAnalysisDialog {
                 !withFibers && twoPassCheck != null && twoPassCheck.isSelected();
         final double maskThreshNative = showSecondThreshold
                 ? secondThresholdSpinner.getValue() : thresholdSpinner.getValue();
-        // Same white point as the live mask, with the threshold mapped through it.
-        final double nLoNative = normLoNative;
-        final double nHiNative = displayNormHiNative();
-        final int maskThrGray8 = threshIm2For(maskThreshNative, nHiNative);
         setBusy(true, String.format(withFibers ? "Detecting tile %d/%d for the viewer…"
                 : "Rendering the threshold for tile %d/%d…", idx + 1, tiles.size()));
         // Only the fibre path runs a server detection worth logging; the threshold-only path is a
@@ -7528,8 +7383,8 @@ public final class FiberAnalysisDialog {
                     BufferedImage tileRegion = server.readRegion(RegionRequest.createInstance(
                             server.getPath(), d, tl.fullX, tl.fullY, tl.fullW, tl.fullH));
                     if (tileRegion != null) {
-                        BufferedImage tileGray = ChannelExtractor.toGray(tileRegion, channel, nLoNative, nHiNative);
-                        maskArgb = buildTileMaskArgb(tileGray, smoothingSigmaAnalysedPx, maskThrGray8);
+                        maskArgb = buildTileMaskArgb(NativeTile.of(tileRegion, channel),
+                                smoothingSigmaAnalysedPx, maskThreshNative);
                     }
                 } catch (Exception mex) {
                     logger.warn("Tile threshold-mask read failed: {}", mex.getMessage());

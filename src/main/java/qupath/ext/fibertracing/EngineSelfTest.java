@@ -55,7 +55,7 @@ final class EngineSelfTest {
                 FiberSocketClient.PingResponse ping = client.ping();
                 boolean fire = ping == null || !Boolean.FALSE.equals(ping.fire);
                 String meta = buildMeta(test.getWidth(), test.getHeight(), fire);
-                FiberSocketClient.AnalyzeResponse resp = client.analyze(test, meta, null);
+                FiberSocketClient.AnalyzeResponse resp = client.analyze(NativeTile.of(test, 0), meta, null);
                 Platform.runLater(() -> report(qupath, resp, fire));
             } catch (Exception ex) {
                 logger.warn("Fiber engine self-test could not reach the server", ex);
@@ -128,8 +128,6 @@ final class EngineSelfTest {
     /** Minimal, permissive analyze request matched to the synthetic image. */
     private static String buildMeta(int w, int h, boolean fire) {
         JsonObject o = new JsonObject();
-        // Background ~12, fibers ~235 in a 0-255 image: threshold at 90 separates them cleanly.
-        o.addProperty("thresh_im2", 90);
         o.addProperty("LL1", 15);            // min length (analysed px)
         o.addProperty("thresh_LMPdist", 3);  // seed spacing
         o.addProperty("thresh_LMP", 0.2);    // seed sensitivity (FIRE default)
@@ -152,7 +150,8 @@ final class EngineSelfTest {
         meta.addProperty("tracer", fire ? "fire" : "flow");
         meta.addProperty("use_ct_reconstruction", false);
         meta.addProperty("has_mask", false);
-        meta.addProperty("prescaled", true); // already a 0-255 gray image
+        // Background ~12, fibers ~235: a threshold of 90 separates them cleanly.
+        FiberParams.addPixelScale(meta, 90, 255);
         meta.add("overrides", o);
         return GSON.toJson(meta);
     }

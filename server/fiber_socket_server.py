@@ -622,8 +622,7 @@ def _snap_to_centerline(fibers, image, thr, search_px=6, penalty=0.15, iters=3, 
             nf = dict(f)
             nf["points"] = pts
             arc, end, ang, straight = _poly_metrics(pts)
-            mid = pts[len(pts) // 2]
-            nf["center"] = [mid[0], mid[1]]
+            nf["center"] = mid_point(pts)
             nf["angle"] = ang
             nf["length_arc"] = arc
             nf["length_end"] = end
@@ -728,8 +727,7 @@ def _split_bridging_fibers(fibers, image, thr, min_edge_px=8.0, gap_frac=0.4,
             nf = dict(f)
             nf["points"] = pc
             arc, end, ang, straight = _poly_metrics(pc)
-            mid = pc[len(pc) // 2]
-            nf["center"] = [mid[0], mid[1]]
+            nf["center"] = mid_point(pc)
             nf["angle"] = ang
             nf["length_arc"] = arc
             nf["length_end"] = end
@@ -836,8 +834,7 @@ def _apply_exclusion(fibers, excl, max_frac=0.5, trim=True, min_len=0.0, step_px
             continue
         nf = dict(f)
         nf["points"] = new_pts
-        mid = new_pts[len(new_pts) // 2]
-        nf["center"] = [mid[0], mid[1]]
+        nf["center"] = mid_point(new_pts)
         nf["angle"] = ang
         nf["length_arc"] = arc
         nf["length_end"] = end
@@ -927,8 +924,7 @@ def _trim_edge_tails(fibers, w, h, margin=3.0):
         nf = dict(f)
         nf["points"] = pts
         arc, end, ang, straight = _poly_metrics(pts)
-        mid = pts[len(pts) // 2]
-        nf["center"] = [mid[0], mid[1]]
+        nf["center"] = mid_point(pts)
         nf["angle"] = ang
         nf["length_arc"] = arc
         nf["length_end"] = end
@@ -1304,7 +1300,7 @@ def _refit_fiber(f, pts):
     g["length_end"] = end
     g["angle"] = ang
     g["straightness"] = straight
-    g["center"] = list(pl[len(pl) // 2])
+    g["center"] = mid_point(pl)
     if "curvature" in f:                      # only recompute what the fibre already carried
         g.update(_waviness_metrics(pl))
     return g
@@ -1512,10 +1508,9 @@ def _stitch_fibers(fibers, tol, angle_tol):
     out = []
     for i, pl in enumerate(polys):
         arc, end, ang, straight = _poly_metrics(pl)
-        mid = pl[len(pl) // 2]
         f = dict(extra[i])
         f["points"] = pl
-        f["center"] = [mid[0], mid[1]]
+        f["center"] = mid_point(pl)
         f["angle"] = ang
         f["length_arc"] = arc
         f["length_end"] = end
@@ -1743,20 +1738,12 @@ def gridsearch(image: np.ndarray, meta: dict) -> dict:
         return {"ok": False, "error": FIRE_NOT_INSTALLED, "error_code": "fire_not_installed",
                 "results": []}
 
-    img = image
-    if img.ndim == 3:
-        img = img[..., 0]
-    imn = np.ascontiguousarray(img).astype(np.float32)
-    prescaled = bool(meta.get("prescaled"))
-    if not prescaled and imn.max() > 0:
-        imn = imn / imn.max() * 255.0
-    elif prescaled and imn.max() > 255.0:
-        # Defensive: a 'prescaled' tile must be 0-255 (see analyze_real). Normalise a stray 16-bit
-        # array rather than thresholding a 0-65535 image against a 0-255 thresh_im2.
-        imn = imn / imn.max() * 255.0
+    imn, native_thr = _to_work_scale(image, meta)
 
     grid = meta.get("grid") or {}
-    base = meta.get("base_overrides") or {}
+    base = dict(meta.get("base_overrides") or {})
+    if native_thr is not None:
+        base.setdefault("thresh_im2", native_thr)
     combos = _grid_combos(grid, int(meta.get("max_combos", 60)))
     gt_segs = _gt_segments(meta.get("gt_lines"))
     supervised = len(gt_segs) > 0
@@ -1779,7 +1766,7 @@ def gridsearch(image: np.ndarray, meta: dict) -> dict:
         overrides = dict(base)
         overrides.update(combo)
         try:
-            fibers = analyze_real(imn, {"prescaled": True, "overrides": overrides})
+            fibers = analyze_real(imn, {"pixels": "scaled", "overrides": overrides})
         except Exception as exc:  # noqa: BLE001
             logger.warning("  combo %d/%d failed (%s): %s", i + 1, len(combos), combo, exc)
             continue
@@ -1789,7 +1776,7 @@ def gridsearch(image: np.ndarray, meta: dict) -> dict:
                                    count_sigma=count_sigma, recall_floor=recall_floor,
                                    len_tol=len_tol)
         else:
-            thr = float(overrides.get("thresh_im2", 5) or 5)
+            thr = float(overrides.get("thresh_im2") or 0.0)
             sc = _score_unsupervised(fibers, imn, thr)
         sc["overrides"] = overrides
         sc["_fibers"] = fibers  # kept only for the top_k, stripped below
@@ -1833,7 +1820,7 @@ def gridsearch(image: np.ndarray, meta: dict) -> dict:
 # numpy/scipy and avoid the "DLL load failed ... procedure could not be found"
 # version skew seen on MSYS2 spawn.
 import fire_worker  # noqa: E402
-from fire_fibers import fibers_from_fire, width_fields  # noqa: E402 - also used by fire_worker
+from fire_fibers import fibers_from_fire, mid_point, width_fields  # noqa: E402 - also used by fire_worker
 
 
 def _inprocess_fire(fire_params_value, ll1, image):
@@ -1993,34 +1980,38 @@ def _smoothing_center_weight(sigma):
     return 1.0 / float(np.exp(-(x ** 2) / (2.0 * sigma ** 2)).sum())
 
 
-def _fire_params_for_smoothing(fire_params_value):
-    """Return FIRE params with ``thresh_im2`` scaled for CT-FIRE's smoothing dimming.
+# FIRE rounds its smoothed image to whole numbers before thresholding it. Multiplying image and
+# threshold by this first makes that rounding too small to matter.
+_FIRE_UPSCALE = 256.0
 
-    The dialog's mask keeps pixels whose blurred, rounded value is above ``thresh_im2``. FIRE keeps
-    ``round(weight * blurred) > thresh_im2``, so at Smoothing 1 a threshold of 77 acted like 191 and
-    above about 1.4 nothing passed (0 fibers). Sending ``round(weight * (thresh_im2 + 0.5) + 0.5) - 1``
-    makes FIRE keep the same pixels, to within one dimmed gray level (``1 / weight`` levels of the
-    original). CT-FIRE itself is left as published. Only applies with Smoothing above 0 and an
-    absolute threshold; a relative ``thresh_im`` is unaffected by the dimming.
+
+def _fire_input(fire_params_value, image, raw_mode=False):
+    """The image and params that make FIRE keep exactly the pixels above ``thresh_im2``.
+
+    FIRE uses the image only for its mask, ``round(smooth(image)) > thresh_im2``, so CT-FIRE itself
+    is left as published. Without Smoothing it gets the mask directly. With Smoothing, image and
+    threshold are scaled up together, and the threshold also by the factor ``smooth()`` dims a 2D
+    image by (0.40 at sigma 1; see _smoothing_center_weight), except in raw mode, which promises
+    FIRE as a plain Python run would have it. A relative ``thresh_im`` is passed through.
     """
-    sigma = fire_params_value.get("sigma_im")
-    thr = fire_params_value.get("thresh_im2")
-    rel = fire_params_value.get("thresh_im")
-    if (not isinstance(sigma, (int, float)) or sigma <= 0 or thr is None
-            or (rel is not None and np.asarray(rel).size != 0)):
-        return fire_params_value
-    if not _fire_smooth_dims():
-        return fire_params_value
-    weight = _smoothing_center_weight(float(sigma))
-    sent = int(round(weight * (float(thr) + 0.5) + 0.5)) - 1
-    key = (float(sigma), float(thr))
-    if key not in _SMOOTHING_LOGGED:
-        _SMOOTHING_LOGGED.add(key)
-        logger.info("Smoothing %.2f: CT-FIRE scales the image by %.3f, so FIRE gets thresh_im2 %d "
-                    "for the dialog's %s (same pixels as the mask).", sigma, weight, sent, thr)
-    out = dict(fire_params_value)
-    out["thresh_im2"] = sent
-    return out
+    p = fire_params_value
+    rel = p.get("thresh_im")
+    if p.get("thresh_im2") is None or (rel is not None and np.asarray(rel).size != 0):
+        return p, image
+    thr = float(p["thresh_im2"])
+    sigma = p.get("sigma_im")
+    sigma = float(sigma) if isinstance(sigma, (int, float)) else 0.0
+    out = dict(p)
+    if sigma <= 0:
+        out["thresh_im2"] = 0
+        return out, (image > thr).astype(np.float32)
+    weight = _smoothing_center_weight(sigma) if not raw_mode and _fire_smooth_dims() else 1.0
+    out["thresh_im2"] = weight * _FIRE_UPSCALE * thr - 0.5  # round(x) > t - 0.5  <=>  x >= t, about
+    if sigma not in _SMOOTHING_LOGGED:
+        _SMOOTHING_LOGGED.add(sigma)
+        logger.info("Smoothing %.2f: CT-FIRE scales the image by %.3f; its threshold is scaled with it, so "
+                    "FIRE keeps the same pixels as the mask.", sigma, weight)
+    return out, image * np.float32(_FIRE_UPSCALE)
 
 
 _SMOOTHING_LOGGED = set()
@@ -2043,8 +2034,7 @@ def _fire_smooth_dims():
         _SMOOTH_DIMS = center < 0.9
         logger.info("CT-FIRE smooth() from %s scales a flat 2D image to %.3f at sigma 1: %s.",
                     getattr(mod, "__file__", "?"), center,
-                    "compensating thresh_im2 for Smoothing" if _SMOOTH_DIMS
-                    else "no dimming, thresh_im2 sent as set")
+                    "compensating the threshold for Smoothing" if _SMOOTH_DIMS else "no dimming")
     return _SMOOTH_DIMS
 
 
@@ -2054,12 +2044,10 @@ def _run_fire(fire_params_value, ll1, image, raw_mode=False):
     A hard crash (segfault) or hang is contained: the worker dies, the server
     survives, and a clear error is raised. Normal analysis exceptions (e.g. a
     catchable MemoryError / bad_alloc) propagate to the caller unchanged.
-    In raw mode FIRE gets the parameters exactly as sent, without the Smoothing
-    threshold compensation.
+    In raw mode the threshold is not compensated for Smoothing.
     """
     global _USE_WORKER
-    if not raw_mode:
-        fire_params_value = _fire_params_for_smoothing(fire_params_value)
+    fire_params_value, image = _fire_input(fire_params_value, image, raw_mode)
     if not (_USE_WORKER and _REPO_ROOT is not None):
         return _inprocess_fire(fire_params_value, ll1, image)
 
@@ -2421,7 +2409,7 @@ def trace_flow(image, mask, parallel_px=17.0, coh_min=0.05, step=1.5, max_len=12
         out.append({
             "points": pl, "length_arc": arc, "length_end": end, "angle": ang,
             "straightness": straight,
-            "center": [float(pts[len(pts) // 2, 0]), float(pts[len(pts) // 2, 1])],
+            "center": mid_point(pl),
             **width_fields(wid),
         })
     for i, f in enumerate(out):
@@ -2582,13 +2570,72 @@ def trace_centerlines(gray, thr, smooth_sigma=2.0, min_len_px=20.0, min_obj=60,
         if arc < min_len_px:
             continue
         wv = 2.0 * dist[rc[:, 0].astype(int), rc[:, 1].astype(int)]
-        mid = pts_xy[len(pts_xy) // 2]
         fibers.append({
-            "id": len(fibers), "points": pts_xy, "center": [mid[0], mid[1]], "angle": ang,
+            "id": len(fibers), "points": pts_xy, "center": mid_point(pts_xy), "angle": ang,
             "length_arc": arc, "length_end": end, "straightness": straight,
             **width_fields(wv), "tacs": None,
         })
     return fibers
+
+
+# How close (px) a piece must come to a seam to be kept although it is short. A little more than the
+# distance the stitch joins ends over (6 px).
+_SEAM_REACH = 8.0
+# Shortest piece worth passing on to the stitch, px.
+_SEAM_MIN_PIECE = 5.0
+
+
+def _reaches_seam(fiber, seams_x, seams_y):
+    """True if the fiber comes within _SEAM_REACH of a seam, or crosses one."""
+    p = np.asarray(fiber.get("points") or [], dtype=float)
+    if len(p) < 2:
+        return False
+    for axis, seams in ((0, seams_x), (1, seams_y)):
+        lo, hi = p[:, axis].min(), p[:, axis].max()
+        if any(lo - _SEAM_REACH <= s <= hi + _SEAM_REACH for s in seams):
+            return True
+    return False
+
+
+def _to_work_scale(image: np.ndarray, meta: dict):
+    """The tile on the server's working scale (float32, white point = 255) and its threshold.
+
+    Every tile of every image is multiplied by the same number, 255 / white point: nothing is
+    clipped or rounded and nothing is taken from the tile, so brighter pixels stay brighter and the
+    threshold is exactly the one typed. The threshold is scaled in float32 as the pixels are, so a
+    pixel equal to it lands on it and is not fiber.
+
+    Returns (image, threshold); threshold None = as given in the overrides (older clients).
+    """
+    img = image[..., 0] if image.ndim == 3 else image
+    kind = meta.get("pixels")
+    if kind == "native":
+        try:
+            white, thr = float(meta["white_point"]), float(meta["threshold"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("native pixels came without a threshold and white point") from None
+        if not (np.isfinite(white) and white > 0 and np.isfinite(thr)):
+            raise ValueError("invalid threshold %r or white point %r" % (thr, white))
+        scale = np.float32(255.0 / white)
+        out = np.ascontiguousarray(img, dtype=np.float32) * scale
+        if image.dtype.kind == "f":
+            out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
+        return out, float(np.float32(thr) * scale)
+    out = np.ascontiguousarray(img).astype(np.float32)
+    if kind == "scaled":  # already on the working scale (the grid search's inner calls)
+        return out, None
+    if meta.get("prescaled") and float(out.max(initial=0.0)) <= 255.0:
+        global _OLD_CLIENT_LOGGED
+        if not _OLD_CLIENT_LOGGED:
+            _OLD_CLIENT_LOGGED = True
+            logger.warning("This QuPath extension is older than the server: it sends 8-bit images, traced "
+                           "as before. Update the extension jar to trace the original pixel values.")
+        return out, None
+    raise ValueError("The image came without a known intensity scale. The Fiber Tracing extension and the "
+                     "fiber server do not match: update both to the same version and restart the server.")
+
+
+_OLD_CLIENT_LOGGED = False
 
 
 def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclude=None) -> list:
@@ -2622,6 +2669,10 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
 
     fire_p = resolved["value"].copy()
     ll1 = float(resolved.get("LL1", 30) or 30)
+    # A fiber cut by a tile seam must be stitched before its length is judged. The client names this
+    # tile's seams and applies LL1 again after stitching; here, short pieces that reach one are kept.
+    seams_x, seams_y = meta.get("seams_x") or [], meta.get("seams_y") or []
+    piece_min = min(ll1, _SEAM_MIN_PIECE) if (seams_x or seams_y) else ll1
 
     # RAW mode: run FIRE / tme-quant exactly as a plain Python run would, with NONE of the
     # bridge's own guards, retries, or cleanup. Skips the density + seed guards, the dense-tile
@@ -2651,23 +2702,9 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
             except (TypeError, ValueError):
                 pass
 
-    img = image
-    if img.ndim == 3:
-        img = img[..., 0]
-    imn = np.ascontiguousarray(img).astype(np.float32)
-    # When the client has already scaled the tile to a consistent 0-255 range
-    # (meta.prescaled -- using a GLOBAL reference so every tile and the threshold
-    # share one scale), do NOT re-normalise per tile. That per-tile max scaling is
-    # what amplified noise in near-black border tiles into spurious fibers.
-    if not bool(meta.get("prescaled")) and imn.max() > 0:
-        imn = imn / imn.max() * 255.0
-    elif bool(meta.get("prescaled")) and imn.max() > 255.0:
-        # DEFENSIVE: a 'prescaled' tile must already be 0-255. If a caller ever sends a 16-bit array
-        # (PIL 'I;16' -> uint16, 0-65535), the 0-255 thresh_im2 below would pass ~every pixel ->
-        # 100% foreground -> density-guard exhaustion / crash. Normalise instead of melting down.
-        logger.warning("prescaled tile arrived with values up to %.0f (expected 0-255) -- the client "
-                       "should send 8-bit; normalizing defensively.", float(imn.max()))
-        imn = imn / imn.max() * 255.0
+    imn, native_thr = _to_work_scale(image, meta)
+    if native_thr is not None and "thresh_im2" not in overrides:
+        fire_p["thresh_im2"] = native_thr
     # Optional grayscale ridge/vesselness pre-filter (experimental). When enabled it
     # replaces the intensity image with a 0-255 "fiberness" map BEFORE thresholding, so
     # everything below (frac_above, density guard, FIRE threshold + distance map) traces
@@ -2680,7 +2717,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
         new_thr = _ridge_threshold(meta)
         fire_p = dict(fire_p)
         fire_p["thresh_im2"] = new_thr
-        logger.info("Ridge mode: thresh_im2 %s -> %d (fixed threshold for the fiber-ness map).",
+        logger.info("Ridge mode: thresh_im2 %s -> %s (fixed threshold for the fiber-ness map).",
                     old_thr, new_thr)
     # EXCLUSION MASK ("don't trace here"). Validate the shape once, here, so every use below can
     # trust it. RAW mode is a promise of an unmanipulated plain-Python run, so the mask is ignored
@@ -2709,12 +2746,12 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
         logger.info("Exclusion mask: ERASED from the image before tracing (hard mode) -- fibers "
                     "crossing an excluded object will be cut.")
 
-    thr = fire_p.get("thresh_im2", 5) or 5
+    thr = float(fire_p.get("thresh_im2") or 0.0)
     frac_above = float(np.count_nonzero(imn > thr)) / max(1, imn.size)
     logger.info(
-        "FIRE params: thresh_im2=%s LL1=%s thresh_LMPdist=%s prescaled=%s | %.1f%% of pixels > threshold",
+        "FIRE params: thresh_im2=%s LL1=%s thresh_LMPdist=%s pixels=%s | %.1f%% of pixels > threshold",
         fire_p.get("thresh_im2"), ll1, fire_p.get("thresh_LMPdist"),
-        bool(meta.get("prescaled")), frac_above * 100.0,
+        meta.get("pixels") or "8-bit", frac_above * 100.0,
     )
     # --- Pad NON-SQUARE images to a square before tracing (FIRE stride bug) ---
     # The compiled backend's extend_xlink / find_local_max take the image HEIGHT as
@@ -2749,7 +2786,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # spacing slashes the seed count, so we retry with progressively larger spacing
     # rather than failing the tile outright.
     seed_used = float(fire_p.get("thresh_LMPdist", 2) or 2)
-    thr_used = float(fire_p.get("thresh_im2", 5) or 5)
+    thr_used = thr
     seed_bumped = False  # "params eased" flag (kept name for stats compatibility)
 
     # TRACER SELECTION. "centerline" replaces FIRE's seed-and-extend with the medial axis of the
@@ -2764,7 +2801,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
         cl_fibers = trace_centerlines(
             imn, thr_used,
             smooth_sigma=_cfg(meta, "cl_smooth", "FIBER_TRACING_CL_SMOOTH", 2.0),
-            min_len_px=max(1.0, ll1),
+            min_len_px=max(1.0, piece_min),
             link_turn_deg=_cfg(meta, "cl_link_turn", "FIBER_TRACING_CL_LINK_TURN", 60.0))
         logger.info("Centerline tracer: %d fiber(s) from the medial axis (threshold %.0f).",
                     len(cl_fibers), thr_used)
@@ -2772,7 +2809,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
         cl_fibers = trace_flow(
             imn, imn > thr_used,
             parallel_px=_cfg(meta, "flow_parallel_px", "FIBER_TRACING_FLOW_PARALLEL", 17.0),
-            min_len_px=max(1.0, ll1))
+            min_len_px=max(1.0, piece_min))
         logger.info("Flow tracer: %d fiber(s) from the orientation field (threshold %.0f, "
                     "parallel spacing %.0f px).", len(cl_fibers), thr_used,
                     _cfg(meta, "flow_parallel_px", "FIBER_TRACING_FLOW_PARALLEL", 17.0))
@@ -2981,7 +3018,10 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
         fibers = _split_bridging_fibers(
             fibers, imn, float(fire_p.get("thresh_im2", thr_used) or thr_used),
             gap_frac=_cfg(meta, "split_gap_frac", "FIBER_TRACING_SPLIT_GAP_FRAC", 0.4),
-            jump_mult=_cfg(meta, "split_jump_mult", "FIBER_TRACING_SPLIT_JUMP_MULT", 4.0),
+            # The step test finds FIRE's long links among its small, regular steps. Centerline's lines are
+            # simplified, so a long step there is a straight stretch of a real fiber.
+            jump_mult=float("inf") if use_centerline
+            else _cfg(meta, "split_jump_mult", "FIBER_TRACING_SPLIT_JUMP_MULT", 4.0),
             valley_frac=_cfg(meta, "split_valley_frac", "FIBER_TRACING_SPLIT_VALLEY_FRAC", 0.55))
         if len(fibers) != before_split:
             logger.info("Bridge split: %d -> %d fibers (cut cross-gap links).",
@@ -3028,7 +3068,7 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
             fibers, excl,
             max_frac=max_frac,
             trim=_cfg(meta, "exclude_trim", "FIBER_TRACING_EXCLUDE_TRIM", 1.0) > 0,
-            min_len=ll1)
+            min_len=piece_min)
         if n_ex_drop or n_ex_trim:
             logger.info("Exclusion mask: dropped %d fiber(s) >=%.0f%% inside an excluded region, "
                         "trimmed %d more back to real collagen.",
@@ -3106,7 +3146,8 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
     # traced vs how many survived (a too-high Min length is a common "no fibers" cause).
     n_after_length = n_traced
     if ll1 and ll1 > 0 and fibers:
-        fibers = [f for f in fibers if float(f.get("length_arc", 0.0)) > ll1]
+        fibers = [f for f in fibers if float(f.get("length_arc", 0.0)) > ll1
+                  or (float(f.get("length_arc", 0.0)) > piece_min and _reaches_seam(f, seams_x, seams_y))]
         n_after_length = len(fibers)
         if n_after_length < n_traced:
             logger.info("Min-length filter (LL1=%.0f px): kept %d of %d traced fibers.",
@@ -3295,6 +3336,28 @@ def run_analysis(image: np.ndarray, meta: dict, mask=None, exclude=None) -> dict
 # ---------------------------------------------------------------------------
 # Socket framing helpers
 # ---------------------------------------------------------------------------
+NATIVE_MAGIC = b"FTNV0001"
+_NATIVE_TYPES = {1: "<u1", 2: "<u2", 3: "<f4"}
+
+
+def _decode_pixels(data: bytes) -> np.ndarray:
+    """One image block: native pixel values (NATIVE_MAGIC header) or, from older clients, a PNG.
+
+    Native layout, big-endian header: 8-byte magic, type (1 uint8, 2 uint16, 3 float32), width,
+    height as 4-byte integers; then the values row by row, little-endian, not compressed.
+    """
+    if data[:8] != NATIVE_MAGIC:
+        return np.asarray(Image.open(io.BytesIO(data)))
+    kind, w, h = struct.unpack("!III", data[8:20])
+    if kind not in _NATIVE_TYPES:
+        raise ValueError("unknown native pixel type %d -- update the fiber server files" % kind)
+    dt = np.dtype(_NATIVE_TYPES[kind])
+    if len(data) != 20 + w * h * dt.itemsize:
+        raise ValueError("native image block holds %d bytes, expected %d x %d %s" % (
+            len(data) - 20, w, h, dt.name))
+    return np.frombuffer(data, dtype=dt, offset=20).reshape(h, w)
+
+
 def _recv_exact(conn: socket.socket, n: int) -> bytes:
     """Read exactly n bytes or raise ConnectionError."""
     buf = bytearray()
@@ -3335,6 +3398,7 @@ def handle_client(conn: socket.socket, addr, shutdown_event: threading.Event) ->
                     "tacs": _TACS_OK,
                     "fire": _FIRE_OK,
                     "fire_reason": _FIRE_ERROR,
+                    "native_values": True,  # reads unconverted pixels plus threshold and white point
                     "reason": _IMPORT_ERROR,
                 })
 
@@ -3349,7 +3413,7 @@ def handle_client(conn: socket.socket, addr, shutdown_event: threading.Event) ->
                 meta = json.loads(meta_raw.decode("utf-8"))
                 png_len = _read_uint32(conn)
                 png_bytes = _recv_exact(conn, png_len)
-                image = np.asarray(Image.open(io.BytesIO(png_bytes)))
+                image = _decode_pixels(png_bytes)
 
                 # Optional boundary mask (for TACS). meta["has_mask"] gates an
                 # extra length-prefixed PNG block after the image.
@@ -3433,7 +3497,7 @@ def handle_client(conn: socket.socket, addr, shutdown_event: threading.Event) ->
                 meta = json.loads(meta_raw.decode("utf-8"))
                 png_len = _read_uint32(conn)
                 png_bytes = _recv_exact(conn, png_len)
-                image = np.asarray(Image.open(io.BytesIO(png_bytes)))
+                image = _decode_pixels(png_bytes)
                 try:
                     resp = gridsearch(image, meta)
                 except Exception as exc:  # noqa: BLE001

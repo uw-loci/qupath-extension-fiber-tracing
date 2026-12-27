@@ -103,7 +103,7 @@ public final class FiberSocketClient {
      *     an extra block for TACS classification.
      * @param mask optional boundary mask (region-sized); may be null
      */
-    public AnalyzeResponse analyze(BufferedImage region, String metaJson, BufferedImage mask)
+    AnalyzeResponse analyze(NativeTile region, String metaJson, BufferedImage mask)
             throws IOException {
         return analyze(region, metaJson, mask, null);
     }
@@ -115,11 +115,12 @@ public final class FiberSocketClient {
      *     set {@code "has_exclude_mask":true}; it is sent as a further block AFTER the boundary
      *     mask, so a request with neither, or with only the boundary, is unchanged on the wire.
      */
-    public AnalyzeResponse analyze(
-            BufferedImage region, String metaJson, BufferedImage mask, BufferedImage exclude)
+    AnalyzeResponse analyze(
+            NativeTile region, String metaJson, BufferedImage mask, BufferedImage exclude)
             throws IOException {
         byte[] meta = metaJson.getBytes(StandardCharsets.UTF_8);
-        byte[] png = encodePng(region);
+        requireNativeValues();
+        byte[] pixels = region.encode();
         byte[] maskPng = mask == null ? null : encodePng(mask);
         byte[] excludePng = exclude == null ? null : encodePng(exclude);
 
@@ -130,8 +131,8 @@ public final class FiberSocketClient {
             out.write(CMD_ANALYZE);
             out.writeInt(meta.length); // big-endian, matches struct.pack("!I")
             out.write(meta);
-            out.writeInt(png.length);
-            out.write(png);
+            out.writeInt(pixels.length);
+            out.write(pixels);
             if (maskPng != null) {
                 out.writeInt(maskPng.length);
                 out.write(maskPng);
@@ -184,18 +185,19 @@ public final class FiberSocketClient {
      *     {@code gt_lines} (optional ground-truth polylines in region-local px),
      *     {@code prescaled}, and scoring params
      */
-    public GridSearchResponse gridSearch(BufferedImage region, String metaJson)
+    GridSearchResponse gridSearch(NativeTile region, String metaJson)
             throws IOException {
         byte[] meta = metaJson.getBytes(StandardCharsets.UTF_8);
-        byte[] png = encodePng(region);
+        requireNativeValues();
+        byte[] pixels = region.encode();
         try (Socket s = openSocket()) {
             DataOutputStream out = new DataOutputStream(s.getOutputStream());
             DataInputStream in = new DataInputStream(s.getInputStream());
             out.write(CMD_GRIDSEARCH);
             out.writeInt(meta.length);
             out.write(meta);
-            out.writeInt(png.length);
-            out.write(png);
+            out.writeInt(pixels.length);
+            out.write(pixels);
             out.flush();
             GridSearchResponse resp = GSON.fromJson(readLengthPrefixedString(in), GridSearchResponse.class);
             if (resp != null && !resp.ok && FIRE_NOT_INSTALLED.equals(resp.errorCode)) {
@@ -239,8 +241,37 @@ public final class FiberSocketClient {
     /** {@code error_code} of a request that needs FIRE when the server has none. */
     public static final String FIRE_NOT_INSTALLED = "fire_not_installed";
 
+    /** The server cannot do this run at all, so it must stop rather than skip tile after tile. */
+    public static class RunStoppedException extends RuntimeException {
+        RunStoppedException(String message) {
+            super(message);
+        }
+    }
+
+    private volatile boolean nativeValuesChecked;
+
+    /** Stops the run when the server is not running or predates native pixel values; asks once per client. */
+    private void requireNativeValues() throws IOException {
+        if (nativeValuesChecked) {
+            return;
+        }
+        PingResponse p;
+        try {
+            p = ping();
+        } catch (java.net.ConnectException ex) {
+            throw new RunStoppedException("Could not reach the fiber server at " + host + ":" + port
+                    + ". Start the fiber server, then run again.");
+        }
+        if (p == null || !Boolean.TRUE.equals(p.nativeValues)) {
+            throw new RunStoppedException("The fiber server is older than this extension and cannot read the "
+                    + "image's original pixel values. Update the server files (the fiber-tracing-server zip of "
+                    + "the same release), then restart the fiber server.");
+        }
+        nativeValuesChecked = true;
+    }
+
     /** The server cannot run FIRE at all, so retrying or skipping a tile cannot help. */
-    public static final class FireNotInstalledException extends RuntimeException {
+    public static final class FireNotInstalledException extends RunStoppedException {
         FireNotInstalledException(String message) {
             super(message);
         }
@@ -252,6 +283,9 @@ public final class FiberSocketClient {
         public String backend;
         public Boolean tacs;
         public Boolean fire;  // null from servers that predate the field: treat as available
+        /** True when the server reads unconverted pixel values; null from servers before that. */
+        @SerializedName("native_values")
+        public Boolean nativeValues;
         @SerializedName("fire_reason")
         public String fireReason;
         public String reason; // why backend is synthetic, if so

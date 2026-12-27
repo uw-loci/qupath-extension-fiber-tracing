@@ -7,6 +7,20 @@ not get in the way of that.
 """
 
 
+def mid_point(points) -> list:
+    """The point halfway along a polyline's length.
+
+    Not the middle vertex: a straight line has few vertices, unevenly spaced, and the tile whose core
+    holds this point is the one that keeps the fiber.
+    """
+    import numpy as np
+    p = np.asarray(points, dtype=float)
+    if len(p) < 2:
+        return [float(v) for v in p[0]]
+    cum = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+    return [float(np.interp(cum[-1] / 2.0, cum, p[:, k])) for k in (0, 1)]
+
+
 def angle_from_endpoints(p0, p1) -> float:
     """Fiber angle in degrees [0,180) in the pipeline's y-down convention.
 
@@ -86,8 +100,7 @@ def fibers_from_fire(data: dict, ll1: float) -> list:
         p_start, p_end = path_rc[0], path_rc[-1]
         end_len = float(np.linalg.norm(p_end - p_start))
         straightness = (end_len / arc_len) if arc_len > 0 else float("nan")
-        mid = path_rc[len(path_rc) // 2]
-        center = [float(mid[1]), float(mid[0])]  # (x, y)
+        center = mid_point(points)
         fa_verts = Fa[i].get("v", []) if i < len(Fa) else []
         fibers.append(
             {

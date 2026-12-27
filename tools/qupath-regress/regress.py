@@ -477,7 +477,7 @@ return groovy.json.JsonOutput.toJson(p.getImageList().collectEntries { e ->
     # One global scale: every region's norm= line in the run's own log (not QuPath's) must carry
     # the same intensity mapping; only the region differs.
     logs = sorted(glob.glob(os.path.join(proj, "logs", "fiber-analysis", "*-client.txt")))
-    keys = ("normLo", "whitePoint", "serverNormHi", "thresh_im2")
+    keys = ("thr_native", "whitePoint", "pixels")
     norms = []
     for l in (open(logs[-1], errors="replace").read().splitlines() if logs else []):
         if " r" in l and ": norm=" in l:
@@ -711,8 +711,10 @@ fx {{ qupath.setProject(p); qupath.openImageEntry(p.getImageList()[0]) }}; retur
     master = lambda v: q.groovy(CHECKS_PREF % ("enabledProperty", "", "", v))  # noqa: E731
     try:
         open_dialog(q)
-        # White point just above the threshold (6682), so many fiber pixels clip and G4 must fire.
-        set_controls(q, BASE + FLOW + [("set", "White point", 9000)])
+        set_controls(q, BASE + FLOW)
+        # Pretend the threshold (6682) was set on another kind of image, so G3 must fire.
+        other = '{"threshold":6682.0,"channel":"SHG","pixel_type":"FLOAT32","image_type":"OTHER","name":"other.tif"}'
+        q.groovy(CHECKS_PREF % ("thresholdImageProperty", "", "", "'" + other + "'"))
         for state in ("true", "false"):
             master(state)
             before = len(run_records(proj))
@@ -726,41 +728,88 @@ fx {{ qupath.setProject(p); qupath.openImageEntry(p.getImageList()[0]) }}; retur
                 continue
             fired = sorted(c["guard"] for c in recs[0]["checks"] if c["fired"])
             codes = sorted(c["guard"] for c in recs[0]["checks"])
-            if codes != sorted(["G1", "G2", "BG", "G3", "G4", "G4", "G5", "G6", "G7", "G8"]):
+            if codes != sorted(["G1", "G2", "BG", "G3", "G4", "G5", "G6", "G7", "G8"]):
                 fails.append(f"checks {state}: record holds {codes}")
-            if state == "true" and ("G4" not in fired or len(shown) != 1 or "Clipped collagen (G4)" not in shown[0]):
+            if state == "true" and ("G3" not in fired or len(shown) != 1 or "Wrong kind of image (G3)" not in shown[0]):
                 fails.append(f"checks on: fired {fired}, windows {shown}")
             if state == "false" and (fired or shown or any(c["on"] for c in recs[0]["checks"])):
                 fails.append(f"checks off: fired {fired}, windows {shown}")
         if fp.get("true") != fp.get("false"):
             fails.append(f"the checks changed the fibers: {diff(fp.get('true'), fp.get('false'))}")
         master("true")
-        # The same clipping with Centerline: its traces do not depend on the White point.
-        set_controls(q, CENTERLINE)
-        before = len(run_records(proj))
-        apply_dialog(q)
-        time.sleep(1)
-        g4 = [c["status"] for r in run_records(proj)[before:] for c in r["checks"] if c["guard"] == "G4"]
-        if sorted(g4) != ["not_checked", "passed"] or any("(G4)" in w for w in warnings(q)):
-            fails.append(f"Centerline: G4 is {g4}, expected saturation passed and White point not checked")
-        close_warnings(q)
-        set_controls(q, FLOW)
         q.call("qupath_click", text="Preview fibers  ▶", window=DIALOG)
         time.sleep(1)
         q.call("qupath_wait", text="fibers in 1 preview tile", window=DIALOG, timeout_s=300)
         text = q.call("qupath_describe", window=DIALOG, limit=400)
-        if "Clipped collagen (G4)" not in text:
+        if "Wrong kind of image (G3)" not in text:
             fails.append("preview: the status line does not name the check that fired")
         if warnings(q):
             fails.append("preview: a warning window opened")
     finally:
         master("true")
         close_warnings(q)
-        set_controls(q, [("set", "White point", 0)])
+        q.groovy(CHECKS_PREF % ("thresholdImageProperty", "", "", "''"))
         close_dialogs(q)
         q.groovy('''qupath.getImageData()?.setChanged(false); fx { qupath.setProject(null) }; return 1''')
         open_image(q)
     return fp.get("true"), fails
+
+
+def s_white_point_moves_nothing(q):
+    """The White point must not move the threshold: FIRE and Centerline give the same fibers at 5 x and 38 x."""
+    reset_hierarchy(q, rects=[(4000, 2500, 1600, 1600)])
+    open_dialog(q)
+    fails, fp = [], {}
+    try:
+        for name, tracer in (("fire", FIRE), ("centerline", CENTERLINE)):
+            got = []
+            for white in (0, 253916):  # 0 = 5 x the threshold of 6682
+                set_controls(q, BASE + tracer + [("set", "White point", white)])
+                apply_dialog(q)
+                got.append(strip_ids(fingerprint(q)))
+                close_warnings(q)
+            fp[name] = got[0]
+            if got[0] != got[1]:
+                fails.append(f"{name}: {diff(got[0], got[1])}")
+    finally:
+        set_controls(q, [("set", "White point", 0)])
+    return fp, fails
+
+
+def s_straight_lines(q):
+    """Four clean straight lines at 30 degrees over several tiles: every tracer keeps their length and angle."""
+    import numpy as np
+    import tifffile
+    path = os.path.join(CONFIG["workdir"], "debris", "lines30.ome.tif")
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        yy, xx = np.mgrid[0:1500, 0:2000].astype(np.float32)
+        a = np.full((1500, 2000), 50, np.float32)
+        c, s_ = np.cos(np.pi / 6), -np.sin(np.pi / 6)  # image y grows downward
+        for cy in (300, 600, 900, 1200):
+            dx, dy = xx - 1000, yy - cy
+            a += 3000 * np.exp(-((-dx * s_ + dy * c) ** 2) / 18) * (np.abs(dx * c + dy * s_) < 600)
+        tifffile.imwrite(path, a.astype(np.uint16), ome=True,
+                         metadata={"axes": "YX", "PhysicalSizeX": 0.25, "PhysicalSizeY": 0.25})
+    out = json.loads(q.groovy('''def out = [:]
+["fire", "flow", "centerline"].each { t ->
+    def d = new qupath.lib.images.ImageData(qupath.lib.images.servers.ImageServers.buildServer(new File("%s").toURI()))
+    qupath.ext.fibertracing.FiberTracing.detectFibers(d, [threshold: 500, downsample: 1, tracer: t, minLength: 15,
+            whitePoint: 0, createDetections: true])
+    def m = d.getHierarchy().getDetectionObjects().collect { it.getMeasurementList() }
+    out[t] = [n: m.size(), length: m.sum { it.get("Length (um)") } ?: 0, angles: m.collect { it.get("Angle (deg)") }.sort()]
+}
+return groovy.json.JsonOutput.toJson(out)''' % path, timeout_s=300)[0])
+    drawn = 4 * 1200 * 0.25
+    fails = []
+    for t, r in out.items():
+        r["length"] = round(r["length"], 1)
+        r["angles"] = [round(r["angles"][0], 1), round(r["angles"][-1], 1)] if r["angles"] else []
+        if r["length"] < 0.85 * drawn:
+            fails.append(f"{t}: {r['length']} of {drawn} um traced")
+        if r["angles"] and (r["angles"][0] < 28 or r["angles"][1] > 32):
+            fails.append(f"{t}: angles {r['angles']}, drawn at 30")
+    return out, fails
 
 
 DEBRIS = (100, 100, 113, 113)   # x, y, w, h of the bright patch pasted into the test region
@@ -840,6 +889,8 @@ SCENARIOS = {
     "debris_does_not_rescale": s_debris_does_not_rescale,
     "dense_tiles_fail_unless_adaptive": s_dense_tiles_fail_unless_adaptive,
     "run_checks": s_run_checks,
+    "white_point_moves_nothing": s_white_point_moves_nothing,
+    "straight_lines": s_straight_lines,
 }
 
 
