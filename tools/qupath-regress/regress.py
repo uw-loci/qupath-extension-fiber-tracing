@@ -805,7 +805,7 @@ return groovy.json.JsonOutput.toJson(out)''' % path, timeout_s=300)[0])
     for t, r in out.items():
         r["length"] = round(r["length"], 1)
         r["angles"] = [round(r["angles"][0], 1), round(r["angles"][-1], 1)] if r["angles"] else []
-        if r["length"] < 0.85 * drawn:
+        if not 0.95 * drawn <= r["length"] <= 1.05 * drawn:
             fails.append(f"{t}: {r['length']} of {drawn} um traced")
         if r["angles"] and (r["angles"][0] < 28 or r["angles"][1] > 32):
             fails.append(f"{t}: angles {r['angles']}, drawn at 30")

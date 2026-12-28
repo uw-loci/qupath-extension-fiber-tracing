@@ -1483,8 +1483,92 @@ def _endpoint_dir(pl, end):
     return (vx / nrm, vy / nrm)
 
 
-def _stitch_fibers(fibers, tol, angle_tol):
+def _cut_to_area(fibers, area, min_px=3.0):
+    """Keep the parts of each fiber inside this tile's own area, so no stretch is traced by two tiles.
+
+    area   [x0, y0, x1, y1] in tile pixels, without the overlap shared with the neighbors
+    min_px pieces shorter than this are dropped
+    """
+    x0, y0, x1, y1 = (float(v) for v in area)
+    out = []
+    for f in fibers:
+        p = np.asarray(f["points"], dtype=float)
+        if ((p >= (x0, y0)) & (p <= (x1, y1))).all():
+            out.append(f)
+            continue
+        runs, run = [], []
+        for a, b in zip(p[:-1], p[1:]):
+            t0, t1 = 0.0, 1.0                 # part of the segment inside the area
+            for start, step, lo, hi in ((a[0], b[0] - a[0], x0, x1), (a[1], b[1] - a[1], y0, y1)):
+                if step == 0:
+                    if not lo <= start <= hi:
+                        t1 = -1.0
+                    continue
+                u, v = sorted(((lo - start) / step, (hi - start) / step))
+                t0, t1 = max(t0, u), min(t1, v)
+            if t1 <= t0:
+                if run:
+                    runs.append(run)
+                run = []
+                continue
+            if t0 > 0 and run:
+                runs.append(run)
+                run = []
+            if not run:
+                run = [a + t0 * (b - a)]
+            run.append(b if t1 == 1.0 else a + t1 * (b - a))
+            if t1 < 1.0:
+                runs.append(run)
+                run = []
+        if run:
+            runs.append(run)
+        for r in runs:
+            q = np.clip(np.asarray(r), (x0, y0), (x1, y1))
+            if np.hypot(*np.diff(q, axis=0).T).sum() >= min_px:
+                out.append(_refit_fiber(f, q))
+    return out
+
+
+# How far apart, along the border, two tiles' cut ends may lie and still be the same fiber.
+_SEAM_JOIN_PX = 24.0
+
+
+def _joined_width(a, len_a, b, len_b):
+    """Width fields of two joined pieces, weighted by length."""
+    out = {}
+    w = len_b / (len_a + len_b) if len_a + len_b > 0 else 0.5
+    num = lambda f, k: float("nan") if f.get(k) is None else float(f[k])  # noqa: E731
+    mean_a, mean_b = num(a, "width"), num(b, "width")
+    if "width" in a:
+        out["width"] = (1 - w) * mean_a + w * mean_b
+    if "width_median" in a:
+        out["width_median"] = (1 - w) * num(a, "width_median") + w * num(b, "width_median")
+    if "width_max" in a:
+        out["width_max"] = max(num(a, "width_max"), num(b, "width_max"))
+    if "width_std" in a:
+        var = ((1 - w) * num(a, "width_std") ** 2 + w * num(b, "width_std") ** 2
+               + w * (1 - w) * (mean_a - mean_b) ** 2)
+        out["width_std"] = var ** 0.5
+    return out
+
+
+def _meet_halfway(poly, end, target, over_px):
+    """Shift the last `over_px` of a path so its end lies on `target`, fading out along the path."""
+    p = np.asarray(poly, dtype=float)
+    if end == 0:
+        p = p[::-1]
+    from_end = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p[::-1], axis=0).T))])[::-1]
+    p = p + np.clip(1.0 - from_end / over_px, 0.0, 1.0)[:, None] * (np.asarray(target) - p[-1])
+    return (p[::-1] if end == 0 else p).tolist()
+
+
+def _stitch_fibers(fibers, tol, angle_tol, seams_x=(), seams_y=()):
     """Greedily join fiber pieces split across tile seams (cross-tile only).
+
+    Two ends join within `tol` px. Ends that both lie on a tile border (`seams_x`, `seams_y`) join up
+    to _SEAM_JOIN_PX apart as long as the sideways offset between the two paths is within `tol`: at a
+    shallow angle to the border a small sideways difference is a long way along it. Their paths are
+    bent to meet halfway, so the join adds no kink.
 
     Endpoint matching uses a KDTree, so one full sweep is ~O(N log N). We run it as
     repeated PASSES: each pass builds ONE tree over all current endpoints and performs a
@@ -1500,6 +1584,13 @@ def _stitch_fibers(fibers, tol, angle_tol):
     polys = [[list(p) for p in f["points"]] for f in fibers]
     tiles = [f.get("tile", -1) for f in fibers]
     extra = [{k: v for k, v in f.items() if k not in ("points", "center", "id")} for f in fibers]
+    lengths = [_poly_metrics(pl)[0] for pl in polys]
+    joined = [False] * len(polys)
+    reach = max(tol, _SEAM_JOIN_PX) if len(seams_x) or len(seams_y) else tol
+
+    def on_seam(x, y):
+        return any(abs(x - s) < 0.01 for s in seams_x) or any(abs(y - s) < 0.01 for s in seams_y)
+
     merge_id = -2
     cos_thr = float(np.cos(np.deg2rad(angle_tol)))  # join if outward dirs oppose within angle_tol
     changed = True
@@ -1525,16 +1616,26 @@ def _stitch_fibers(fibers, tol, angle_tol):
             if dead[ia] or touched[ia]:
                 continue
             dax, day = dirs[a]
-            for b in _query_ball(tree, pts, [xa, ya], tol):
-                if b == a:
-                    continue
+            near = [(float(np.hypot(ep[b][2] - xa, ep[b][3] - ya)), b)
+                    for b in _query_ball(tree, pts, [xa, ya], reach) if b != a]
+            for gap, b in sorted(near):
                 ib, eb, xb, yb = ep[b]
+                if gap > tol and not (abs((xb - xa) * day - (yb - ya) * dax) <= tol
+                                      and on_seam(xa, ya) and on_seam(xb, yb)):
+                    continue
                 if ib == ia or dead[ib] or touched[ib] or tiles[ia] == tiles[ib]:
                     continue
                 dbx, dby = dirs[b]
                 # Ends face each other (outward dirs roughly opposite) -> smooth continuation.
                 if dax * dbx + day * dby <= -cos_thr:
+                    if gap > 0 and on_seam(xa, ya) and on_seam(xb, yb):
+                        mid, over = ((xa + xb) / 2.0, (ya + yb) / 2.0), max(15.0, 2.0 * gap)
+                        polys[ia] = _meet_halfway(polys[ia], ea, mid, over)
+                        polys[ib] = _meet_halfway(polys[ib], eb, mid, over)
                     polys[ia] = _concat(polys[ia], ea, polys[ib], eb)
+                    extra[ia].update(_joined_width(extra[ia], lengths[ia], extra[ib], lengths[ib]))
+                    lengths[ia] += lengths[ib] + gap
+                    joined[ia] = True
                     tiles[ia] = merge_id
                     merge_id -= 1
                     dead[ib] = True     # ib folded into ia
@@ -1545,6 +1646,8 @@ def _stitch_fibers(fibers, tol, angle_tol):
             polys = [p for p, dc in zip(polys, dead) if not dc]
             tiles = [t for t, dc in zip(tiles, dead) if not dc]
             extra = [e for e, dc in zip(extra, dead) if not dc]
+            lengths = [v for v, dc in zip(lengths, dead) if not dc]
+            joined = [v for v, dc in zip(joined, dead) if not dc]
     out = []
     for i, pl in enumerate(polys):
         arc, end, ang, straight = _poly_metrics(pl)
@@ -1555,18 +1658,24 @@ def _stitch_fibers(fibers, tol, angle_tol):
         f["length_arc"] = arc
         f["length_end"] = end
         f["straightness"] = straight
+        if joined[i] and "curvature" in f:
+            f.update(_waviness_metrics(pl))
         f["tacs"] = None
         f["id"] = i
         out.append(f)
     return out
 
 
-def postprocess_fibers(fibers, mask, dist_thresh, do_stitch, dedup_tol, stitch_tol, angle_tol):
-    """Dedup + stitch (cross-tile) then classify TACS against the full boundary."""
+def postprocess_fibers(fibers, mask, dist_thresh, do_stitch, dedup_tol, stitch_tol, angle_tol,
+                       seams_x=(), seams_y=()):
+    """Dedup + stitch (cross-tile) then classify TACS against the full boundary.
+
+    seams_x, seams_y: where the tiles meet, in the fibers' coordinates (see `_stitch_fibers`).
+    """
     if do_stitch and len(fibers) > 1:
         before = len(fibers)
         fibers = _dedup_fibers(fibers, dedup_tol)
-        fibers = _stitch_fibers(fibers, stitch_tol, angle_tol)
+        fibers = _stitch_fibers(fibers, stitch_tol, angle_tol, seams_x, seams_y)
         # _dedup_fibers compares CENTROIDS and skips same-tile pairs by design, so it only ever
         # removes cross-tile duplicates. Anything that produced two copies within ONE tile after
         # tracing -- two-pass detection being the obvious case, where both passes trace the same
@@ -2252,8 +2361,8 @@ def _ridge_threshold(meta: dict) -> int:
 # BOTH recall (61.1% vs 53.7%) and precision (54.1% vs 50.7%).
 
 # Ridge strength that maps to full confidence in the Flow tracer. A fixed number, not the tile's own
-# percentile: the client sends every tile on one fixed 8-bit range (0 = black, the White point =
-# 255), so the same ridge gives the same confidence in every image and a bright speck of debris in
+# percentile: every tile is scaled the same way (the White point = 255, see _to_work_scale), so the
+# same ridge gives the same confidence in every image and a bright speck of debris in
 # one tile cannot lower the confidence of the collagen around it. Calibrated 2026-12-21 as the median
 # of the 99.5th percentile on five clean tiles (LC-PolScope and PPM, threshold at 8-bit 51): 35-64.
 FLOW_RIDGE_REF = float(os.environ.get("FIBER_TRACING_FLOW_RIDGE_REF", "45") or 45)
@@ -3215,6 +3324,9 @@ def analyze_real(image: np.ndarray, meta: dict, mask=None, stats_out=None, exclu
             logger.info("widMAX filter: dropped %d fiber(s) wider than %.1f px",
                         n_width_dropped, wid_max)
 
+    if meta.get("core") and fibers:
+        fibers = _cut_to_area(fibers, meta["core"])
+
     # Waviness / crimp metrics on the FINAL fibre set, for BOTH tracers so they are directly
     # comparable (a tracer that smooths the crimp will show small amplitude / few kinks).
     for f in fibers:
@@ -3523,6 +3635,8 @@ def handle_client(conn: socket.socket, addr, shutdown_event: threading.Event) ->
                             float(meta.get("dedup_tol", 4.0)),
                             float(meta.get("stitch_tol", 6.0)),
                             float(meta.get("angle_tol", 45.0)),
+                            meta.get("seams_x") or [],
+                            meta.get("seams_y") or [],
                         )
                         resp = {"ok": True, "n_fibers": len(out), "fibers": out}
                     except Exception as exc:  # noqa: BLE001

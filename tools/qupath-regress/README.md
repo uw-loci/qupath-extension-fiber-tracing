@@ -38,7 +38,7 @@ and lists the files. The main-window PNG is several MB on a HiDPI screen; nothin
 | `dense_tiles_fail_unless_adaptive` | FIRE with a connected-web cap of 1000 px, so every tile is "too connected": with the preference off every tile fails, no fibers are added and the end-of-run warning appears; with it on the tiles trace | the web cap is set back to 200000 afterwards |
 | `run_checks` | Flow with a threshold recorded as set on another kind of image, so "Wrong kind of image" must fire: one warning window and one record in `runs.json` per run, neither when the master switch is off, the same fibers either way, and no window for a preview | uses the project `batch_two_images` makes |
 | `white_point_moves_nothing` | FIRE and Centerline give the same fibers with the White point at 5 x and at 38 x the threshold | the default White point |
-| `straight_lines` | four clean straight lines at 30 degrees across six tiles: every tracer returns at least 85 % of the drawn length, all angles 28-32 | test image written to `<REGRESS_DIR>/debris/` |
+| `straight_lines` | four clean straight lines at 30 degrees across six tiles: every tracer returns 95-105 % of the drawn length (more means it was traced twice at a tile border), all angles 28-32 | test image written to `<REGRESS_DIR>/debris/` |
 
 Every scenario first sets downsample, threshold, minimum length, Smoothing, Seed spacing, the
 Anti-flow check, the Detection preset, the tracer and the output checkboxes, and unticks exclusion

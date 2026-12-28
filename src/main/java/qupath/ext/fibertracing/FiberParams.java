@@ -266,8 +266,9 @@ public final class FiberParams {
     }
 
     /**
-     * Adds where this tile meets its neighbors, so the server keeps short pieces that end there until
-     * the tiles are stitched. Unchanged when the region is a single tile.
+     * Adds the tile's own area and where it meets its neighbors, so the server returns only what lies in
+     * that area and keeps short pieces that end at a border until the tiles are stitched. Unchanged when
+     * the region is a single tile.
      *
      * @param metaJson request for any tile of the run
      * @param x0       first region x the tile owns (analysis pixels); x1, y0, y1 likewise
@@ -301,6 +302,12 @@ public final class FiberParams {
         JsonObject meta = JsonParser.parseString(metaJson).getAsJsonObject();
         meta.add("seams_x", sx);
         meta.add("seams_y", sy);
+        JsonArray core = new JsonArray();
+        core.add(x0 - tileX);
+        core.add(y0 - tileY);
+        core.add(x1 - tileX);
+        core.add(y1 - tileY);
+        meta.add("core", core);
         return meta.toString();
     }
 
@@ -408,7 +415,13 @@ public final class FiberParams {
     /** The POSTPROC (stitch) meta, reproducing {@code FiberAnalysisDialog.buildPostMeta}. */
     public String buildPostMeta(List<FiberSocketClient.Fiber> fibers, double ds, boolean calibrated,
             double pixelSizeMicrons, boolean stitch, String logDir, String logFile) {
+        return buildPostMeta(fibers, ds, calibrated, pixelSizeMicrons, stitch, logDir, logFile, TileBorders.NONE);
+    }
+
+    String buildPostMeta(List<FiberSocketClient.Fiber> fibers, double ds, boolean calibrated,
+            double pixelSizeMicrons, boolean stitch, String logDir, String logFile, TileBorders borders) {
         JsonObject m = new JsonObject();
+        borders.addTo(m);
         m.add("fibers", GSON.toJsonTree(fibers));
         m.addProperty("stitch", stitch);
         m.addProperty("has_mask", false);

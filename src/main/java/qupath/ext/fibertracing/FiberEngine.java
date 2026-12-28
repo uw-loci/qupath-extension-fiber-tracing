@@ -331,8 +331,8 @@ public final class FiberEngine {
             }
             List<FiberSocketClient.Fiber> tileFibers =
                     resp.fibers != null ? resp.fibers : new ArrayList<>();
-            // Core ownership (multi-tile only): keep each fibre once, by the tile whose core
-            // contains its centre. Single tile's core spans the whole region -> keeps all.
+            // The server returned only what lies in this tile's core; the check also settles a fiber
+            // running exactly along a border. Single tile's core spans the whole region -> keeps all.
             for (FiberSocketClient.Fiber f : tileFibers) {
                 if (!multiTile || inCore(f, tl)) {
                     all.add(f);
@@ -343,8 +343,9 @@ public final class FiberEngine {
         List<FiberSocketClient.Fiber> finalFibers = all;
         if (tiles.size() > 1 && !all.isEmpty()) {
             logProgress(log, "Stitching seams… (" + all.size() + " fibers)");
+            TileBorders borders = TileBorders.of(tiles, t -> t.coreX0, t -> t.coreY0);
             PostProcessBlocks.MetaBuilder meta = part ->
-                    p.buildPostMeta(part, d, calibrated, pixelSizeMicrons, true, null, null);
+                    p.buildPostMeta(part, d, calibrated, pixelSizeMicrons, true, null, null, borders);
             if (PostProcessBlocks.needsBlocking(all.size())) {
                 // Too many fibres for one round-trip; stitch in spatial blocks instead.
                 finalFibers = PostProcessBlocks.stitch(client, all, rwA, rhA, meta,

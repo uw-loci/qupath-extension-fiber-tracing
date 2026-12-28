@@ -74,8 +74,10 @@ Entry: `show(qupath, tacsDefault)` validates the image/selection, then calls
 - `detectTile()` reads the tile, prescales via `toGray(region, ch, normLo, serverNormHi())`, calls
   `client.analyze`, offsets fibers to region coords, tags `tile`. Returns `ok=false` (not throw) on
   a too-dense tile so the run skips just that tile.
-- **Seam handling:** a fiber is kept only if its centre is in that tile's *core* (`inCore`);
-  seam-crossing pieces are rejoined by the server's `POSTPROC` stitch.
+- **Seam handling:** each request names the tile's *core* (`FiberParams.withSeams`), and the server
+  returns only the parts of fibers inside it, so the overlap is never kept twice. `inCore` then
+  settles a fiber running exactly along a border. The pieces are rejoined by the server's `POSTPROC`
+  stitch, which gets the border positions (`TileBorders`).
 - Preview tile: `previewTileIdx` (-1 = centre), `pickPreviewTile()` (double-click), `drawTileGrid()`
   (yellow selected core). Picking a tile also recenters the mask view on it.
 

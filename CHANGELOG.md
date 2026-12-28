@@ -14,7 +14,8 @@ traced as they are:
   the run. Before, it started about 1 % above it with the automatic White point and 12 % above it with
   a White point of 38 x the threshold.
 - The **White point** no longer clips anything. FIRE and Centerline give the same fibers at any
-  value. For Flow it sets how bright a fiber must be to be trusted fully.
+  value, unless ridge enhancement is on. For Flow it sets how clearly a fiber must stand out from
+  its surroundings to be followed.
 - Bright bundles keep their brightness differences, which changes the **Flow** tracer most.
 
 **Long, straight fibers are no longer lost.** Three separate mistakes removed them:
@@ -24,6 +25,16 @@ traced as they are:
   This affected mainly Centerline.
 - Where **Centerline** crossed a dark gap or a dark seam between bundles, it deleted the whole
   straight stretch around it. Now it removes only the dark part.
+
+**Fibers that cross a tile border are no longer traced twice.** Neighboring tiles overlap, and both
+used to keep their own copy of a long fiber in the overlap. This affected all three tracers: on
+straight test lines, 12 fibers instead of 6 and 18-21 % too much length. Now each tile keeps only the
+part inside its own area, and the parts are joined at the border.
+- Two tiles do not always trace a fiber in the same place, so a fiber can still end at a border, or
+  be joined to a close neighbor there.
+
+**A fiber joined from several pieces is measured over its whole length.** Before, its widths,
+curvature, kinks and crimp came from only one of the pieces.
 
 **The minimum length is applied after the tiles are joined.** Before, each tile dropped its short
 pieces first, also those that continue in the next tile. It matters when the minimum length is near

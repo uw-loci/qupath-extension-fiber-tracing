@@ -206,3 +206,111 @@ def test_centerline_loses_only_the_dark_gap_not_the_whole_segment():
     out = S._split_bridging_fibers([{"points": [[10.0, 50.0], [185.0, 50.0], [215.0, 50.0], [390.0, 50.0]]}], img, 50.0,
                                    jump_mult=float("inf"), dips_only=True)
     assert len(out) == 2 and 330 < total(out) < 351
+
+
+def across_tiles(img, core, tracer, min_px, area=True):
+    """Trace a square image as 2 x 2 tiles and join the pieces, as the client does."""
+    size, fibers = img.shape[0], []
+    for tile, (cx, cy) in enumerate([(0, 0), (core, 0), (0, core), (core, core)]):
+        x0, y0 = max(0, cx - 96), max(0, cy - 96)
+        meta = native(500, 2500, tracer=tracer, overrides={"LL1": min_px},
+                      seams_x=[float(core - x0)], seams_y=[float(core - y0)])
+        if area:
+            meta["core"] = [cx - x0, cy - y0, min(cx + core, size) - x0, min(cy + core, size) - y0]
+        for f in S.analyze_real(img[y0:cy + core + 96, x0:cx + core + 96], meta):
+            mx, my = f["center"][0] + x0, f["center"][1] + y0
+            if cx <= mx < cx + core and cy <= my < cy + core:
+                fibers.append(dict(f, tile=tile, center=[mx, my], points=[[x + x0, y + y0] for x, y in f["points"]]))
+    out = S.postprocess_fibers(fibers, None, 0, True, 4.0, 6.0, 45.0, seams_x=[core], seams_y=[core])
+    return [f for f in out if f["length_arc"] >= min_px]
+
+
+@pytest.mark.parametrize("tracer", ["centerline", "flow"])
+@pytest.mark.parametrize("angle", [0, 7, 30, 60, 90])
+def test_a_line_across_tile_borders_is_traced_once(tracer, angle):
+    """1000 px lines over 2 x 2 tiles; the one at offset 0 runs along a border at 0 and 90 degrees."""
+    size = 1536
+    yy, xx = np.mgrid[:size, :size] - size / 2
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    img, offsets = np.full((size, size), 50, np.uint16), (-450, -300, -150, 0, 150, 300, 450)
+    for off in offsets:
+        img[(np.abs(-xx * s + yy * c - off) <= 4) & (np.abs(xx * c + yy * s) <= 500)] = 2000
+    out = across_tiles(img, size // 2, tracer, 40)
+    n = len(offsets)
+    assert (len(out), round(total(out) / (1000 * n), 3)) == (n, pytest.approx(1.0, abs=0.02))
+
+
+def test_a_tile_returns_only_what_lies_in_its_own_area():
+    core = [96, 96, 604, 604]
+    out = S.analyze_real(lines(30), native(500, 2500, tracer="centerline", overrides={"LL1": 20}, core=core,
+                                           seams_x=[96.0, 604.0], seams_y=[96.0, 604.0]))
+    p = np.concatenate([np.array(f["points"]) for f in out])
+    assert len(out) and p.min() >= 96 - 1e-6 and p.max() <= 604 + 1e-6
+    for f in out:
+        assert f["length_arc"] == pytest.approx(np.hypot(*np.diff(np.array(f["points"]), axis=0).T).sum())
+
+
+def piece(points, tile, width):
+    return dict(S._refit_fiber({"curvature": 0, "width": width, "width_median": width, "width_max": width,
+                                "width_std": 0.0}, points), tile=tile)
+
+
+def test_a_joined_fiber_is_measured_over_its_whole_length():
+    """A 10 px straight stub and a 200 px wavy piece: the stub must not decide width or waviness."""
+    stub = piece([[x, 0.0] for x in range(0, 11)], 0, 3.0)
+    wavy = piece([[x, 3 * math.sin((x - 10) / 5)] for x in range(10, 211)], 1, 20.0)
+    for pair in ([stub, wavy], [wavy, stub]):
+        out, = S._stitch_fibers(pair, 6.0, 45.0)
+        assert out["width"] == pytest.approx(20.0, abs=1.0) and out["width_max"] == 20.0
+        assert out["curvature"] == pytest.approx(S._waviness_metrics(out["points"])["curvature"])
+        assert out["curvature"] > 0
+
+
+@pytest.mark.parametrize("dy, on_border, joined", [
+    (5, True, True), (9, True, False), (5, False, True), (9, False, False)])
+def test_ends_facing_each_other_straight_across_a_border_join_within_6_px(dy, on_border, joined):
+    x = 100 if on_border else 90
+    out = S._stitch_fibers([piece([[50, 0], [x, 0]], 0, 5.0), piece([[x, dy], [150, dy]], 1, 5.0)],
+                           6.0, 45.0, seams_x=[100], seams_y=[])
+    assert len(out) == (1 if joined else 2)
+
+
+def test_a_line_at_a_shallow_angle_joins_across_9_px_of_border():
+    """At 30 degrees to the border a 4.5 px sideways difference between tiles is 9 px along it."""
+    c, s = math.cos(math.radians(30)), math.sin(math.radians(30))
+    a, b = [[100 - 80 * c, 100 - 80 * s], [100, 100]], [[109, 100], [109 + 80 * c, 100 + 80 * s]]
+    pieces = [piece(a, 0, 5.0), piece(b, 2, 5.0)]
+    assert len(S._stitch_fibers(pieces, 6.0, 45.0, seams_x=[], seams_y=[100])) == 1
+    assert len(S._stitch_fibers(pieces, 6.0, 45.0)) == 2
+
+
+def test_an_end_joins_its_nearest_match():
+    pieces = [piece([[50, 0], [100, 0]], 0, 5.0), piece([[100, 5], [150, 5]], 1, 5.0),
+              piece([[100, 1], [150, 1]], 1, 5.0)]
+    out = S._stitch_fibers(pieces, 6.0, 45.0, seams_x=[100], seams_y=[])
+    assert sorted(f["points"][-1][1] for f in out) == [1, 5] and len(out) == 2
+    assert max(out, key=lambda f: f["length_arc"])["points"][-1][1] == 1
+
+
+@pytest.mark.parametrize("angle", [7, 15, 30, 60, 75])
+def test_joining_at_a_border_adds_no_kink(angle):
+    """The two tiles' paths differ by a few px at the border; the joined path must not jump there."""
+    size = 1536
+    yy, xx = np.mgrid[:size, :size] - size / 2
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    img = np.full((size, size), 50, np.uint16)
+    for off in (-450, -300, -150, 150, 300, 450):
+        img[(np.abs(-xx * s + yy * c - off) <= 4) & (np.abs(xx * c + yy * s) <= 500)] = 2000
+    out = across_tiles(img, size // 2, "flow", 40)
+    whole = S.analyze_real(img, native(500, 2500, tracer="flow", overrides={"LL1": 40}))
+    assert len(out) == 6
+    assert max(f["kink_max_deg"] for f in out) <= max(10.0, 1.5 * max(f["kink_max_deg"] for f in whole))
+
+
+def test_ends_that_overlap_along_the_border_do_not_double_back():
+    c, s = math.cos(math.radians(15)), math.sin(math.radians(15))
+    a = [[107 - t * c, 100 - t * s] for t in np.linspace(80, 0, 54)]
+    b = [[93 + t * c, 100 + t * s] for t in np.linspace(0, 80, 54)]
+    out, = S._stitch_fibers([piece(a, 0, 5.0), piece(b, 2, 5.0)], 6.0, 45.0, seams_x=[], seams_y=[100])
+    x = np.array(out["points"])[:, 0]
+    assert (np.diff(x) > 0).all() or (np.diff(x) < 0).all()

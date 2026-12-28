@@ -139,6 +139,9 @@ Note: the `"Fiber segments: N"` line the user sees is printed by the **CT-FIRE p
   (angle diff ≤20°, length ratio ≥0.5). Same-tile pairs skipped.
 - `_stitch_fibers :527` — greedy end-to-end join of pieces split across tile **seams** (endpoints
   within `stitch_tol`, outward directions near-opposite within `angle_tol`), recomputing metrics.
+  Two ends that both lie on a border (`seams_x`, `seams_y`) join up to 24 px apart if the paths are
+  within `stitch_tol` sideways: at a shallow angle, a small sideways offset is a long way along the
+  border. The paths are bent to meet halfway, because a jump there would count as a kink.
 - Global TACS re-run on the assembled boundary if a mask is present.
 - `_fibers_from_fire :312` — reconstructs one full-centerline polyline per fiber from the
   `fire_2d_angle` dict (`Fai/Xai/Ra/M["L"]`), emitting `points` as `[col,row]` and `angle` in a
@@ -149,6 +152,9 @@ Note: the `"Fiber segments: N"` line the user sees is printed by the **CT-FIRE p
 - **Values above 255 are normal.** The image is scaled, not clipped, so do not assume a 0-255 range.
 - **`center` is halfway along the length** (`fire_fibers.mid_point`), not the middle vertex. The tile
   whose core holds it keeps the fiber, so a center that is off loses fibers at seams.
+- **Tile area.** `core` (`[x0, y0, x1, y1]`, tile pixels) is the tile without its overlap.
+  `_cut_to_area` cuts every fiber there, last of all, so the filters still see the whole trace. A
+  request without `core` (older clients) returns whole fibers.
 - **Minimum length and seams.** The client names a tile's seams (`seams_x`, `seams_y`). Short pieces
   that reach one are returned, and the client applies the minimum length after stitching.
 - **The jump test of `_split_bridging_fibers` is for FIRE and Flow only.** Centerline lines are

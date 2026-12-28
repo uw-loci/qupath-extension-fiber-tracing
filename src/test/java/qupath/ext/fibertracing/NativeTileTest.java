@@ -104,8 +104,22 @@ class NativeTileTest {
         assertEquals(List.of(96.0, 864.0),
                 List.of(m.getAsJsonArray("seams_x").get(0).getAsDouble(), m.getAsJsonArray("seams_x").get(1).getAsDouble()));
         assertTrue(m.getAsJsonArray("seams_y").isEmpty());
+        assertEquals("[96.0,0.0,864.0,768.0]", m.getAsJsonArray("core").toString());
         assertEquals("{\"a\":1}", FiberParams.withSeams("{\"a\":1}", 0, 768, 0, 768, 0, 0, 768, 768));
         assertEquals("{\"a\":1}", FiberParams.withSeams("{\"a\":1}", 768, 1536, 0, 768, 672, 0, 0, 0));
+    }
+
+    @Test
+    void theJoiningRequestNamesTheInnerTileBorders() {
+        // 3 x 2 tiles over 2304 x 1536.
+        var tiles = List.of(new int[] {0, 0}, new int[] {768, 0}, new int[] {1536, 0},
+                new int[] {0, 768}, new int[] {768, 768}, new int[] {1536, 768});
+        JsonObject m = new JsonObject();
+        TileBorders.of(tiles, t -> t[0], t -> t[1]).addTo(m);
+        assertEquals("{\"seams_x\":[768,1536],\"seams_y\":[768]}", m.toString());
+        JsonObject single = new JsonObject();
+        TileBorders.of(tiles.subList(0, 1), t -> t[0], t -> t[1]).addTo(single);
+        assertEquals("{}", single.toString());
     }
 
     @Test

@@ -274,6 +274,8 @@ public final class FiberAnalysisDialog {
     /** Size of the region whose tiles are stitched after tracing; 0 when they are not. */
     private volatile int runWidthAnalysedPx;
     private volatile int runHeightAnalysedPx;
+    /** Where the tiles of the current run meet; none while merging finished passes. */
+    private volatile TileBorders runBorders = TileBorders.NONE;
     /** Run-check findings of the last preview, for a commit that reuses it. */
     private List<RunChecks.Finding> lastFindings = List.of();
     private int lastTileCount = 0;
@@ -584,12 +586,12 @@ public final class FiberAnalysisDialog {
         whitePointSpinner = spinnerD(0.0, Math.max(1.0, statMaxNative * 10.0),
                 Math.max(0.0, FiberSocketPreferences.whitePointProperty().get()), step);
         whitePointSpinner.setTooltip(ttip(
-                "Flow tracer: how bright (native units) a fiber must be for Flow to trust it fully. "
-                        + "FIRE and Centerline give the same fibers at any value. It also sets what is "
-                        + "drawn white in the previews. No pixel is clipped, and it does not move the "
-                        + "Background threshold.\n"
+                "Flow tracer: the brightness scale (native units) for judging how clearly a fiber stands "
+                        + "out from its surroundings. FIRE and Centerline give the same fibers at any "
+                        + "value, unless ridge enhancement is on. It also sets what is drawn white in the "
+                        + "previews. No pixel is clipped, and it does not move the Background threshold.\n"
                         + "0 = automatic: 5 x the Background threshold.\n"
-                        + "HIGHER makes Flow stop sooner on dim fibers; LOWER makes it follow them "
+                        + "HIGHER makes Flow stop sooner on faint fibers; LOWER makes it follow them "
                         + "further. Keep it the same for every image taken with the same method and "
                         + "settings."));
         whitePointSpinner.valueProperty().addListener((o, ov, nv) -> {
@@ -5492,6 +5494,7 @@ public final class FiberAnalysisDialog {
         if (union.size() < 2) {
             return union;
         }
+        runBorders = TileBorders.NONE;
         FiberSocketClient client = new FiberSocketClient(
                 FiberSocketPreferences.getHost(), FiberSocketPreferences.getPort());
         return postprocessAssembled(client, union, d, false, true, null,
@@ -5516,6 +5519,7 @@ public final class FiberAnalysisDialog {
         runMeasure = newRunMeasure(rwA, rhA);
         runWidthAnalysedPx = rwA;
         runHeightAnalysedPx = rhA;
+        runBorders = TileBorders.of(tiles, t -> t.coreX0, t -> t.coreY0);
         String detMeta = buildMeta(d, false, extra); // detection never sends a mask
         logger.info("Analyze WHOLE region: ch={} downsample={} threshold={} region={}x{}@({},{}) "
                 + "-> {} analyzed px -> {} tile(s), tacs={}",
@@ -5612,14 +5616,12 @@ public final class FiberAnalysisDialog {
             }
             List<FiberSocketClient.Fiber> tileFibers =
                     resp.fibers != null ? resp.fibers : new ArrayList<>();
-            // Core ownership (multi-tile only): a fibre lying in the overlap margin is
-            // ALSO traced by the neighbouring tile. Keep each fibre exactly once -- by
-            // the tile whose CORE contains its centre (the tile that traced it with full
-            // overlap context). This removes the seam double-counting that a geometric
-            // dedup (~4px) misses when the two tiles trace the same fibre slightly
-            // differently. The cores tile the region exactly (disjoint, covering), so a
-            // real fibre crossing a seam is split between two cores and rejoined by the
-            // POSTPROC stitch. A single tile's core spans the whole region -> keeps all.
+            // Core ownership (multi-tile only): the overlap margin is ALSO traced by the
+            // neighboring tile, so the server returned only what lies in this tile's CORE.
+            // The cores tile the region exactly (disjoint, covering); a fiber crossing a
+            // border is cut there and rejoined by the POSTPROC stitch. The check here settles
+            // a fiber running exactly along a border. A single tile's core spans the whole
+            // region -> keeps all.
             int traced = tileFibers.size();
             int before = all.size();
             for (FiberSocketClient.Fiber f : tileFibers) {
@@ -6067,6 +6069,7 @@ public final class FiberAnalysisDialog {
         JsonObject m = new JsonObject();
         m.add("fibers", GSON.toJsonTree(fibers));
         m.addProperty("stitch", stitch);
+        runBorders.addTo(m);
         m.addProperty("has_mask", tacs);
         m.addProperty("distance_threshold", toAnalysedPx(tacsZoneSpinner.getValue(), d));
         // Log the (heavy) stitch step into the same run transcript as the tiles.
