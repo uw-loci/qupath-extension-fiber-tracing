@@ -38,6 +38,13 @@
     "off": 0,
     "on": 7
   },
+  "dialog_is_readable": {
+    "cut": {
+      "centerline": [],
+      "fire": [],
+      "flow": []
+    }
+  },
   "fire_parallel_requested": {
     "classes": {
       "Fiber": 37
@@ -218,7 +225,7 @@
       "Width median (um)": 382.9
     }
   },
-  "white_point_moves_nothing": {
+  "white_point_only_for_flow": {
     "centerline": {
       "classes": {
         "Fiber": 71

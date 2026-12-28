@@ -13,9 +13,10 @@ traced as they are:
 - The mask is exactly the pixels above the **Background threshold** you typed, in the preview and in
   the run. Before, it started about 1 % above it with the automatic White point and 12 % above it with
   a White point of 38 x the threshold.
-- The **White point** no longer clips anything. FIRE and Centerline give the same fibers at any
-  value, unless ridge enhancement is on. For Flow it sets how clearly a fiber must stand out from
-  its surroundings to be followed.
+- The **White point** no longer clips anything. It is now a setting of the **Flow** tracer: it sets how
+  clearly a fiber must stand out from its surroundings to be followed. It moved to **Fiber detection**
+  and shows only with Flow, or with Ridge enhancement on. Otherwise the automatic value (5 x the
+  threshold) is used, also when a saved settings file or a script sets another one.
 - Bright bundles keep their brightness differences, which changes the **Flow** tracer most.
 
 **Long, straight fibers are no longer lost.** Three separate mistakes removed them:
@@ -39,6 +40,10 @@ curvature, kinks and crimp came from only one of the pieces.
 **The minimum length is applied after the tiles are joined.** Before, each tile dropped its short
 pieces first, also those that continue in the next tile. It matters when the minimum length is near
 or above 96 pixels.
+
+**The Trace Fibers window is easier to read.** Labels and tracer names are no longer cut off, small
+notes are larger, the white point in use is shown below its box, and texts that said FIRE for every
+tracer now say tracer.
 
 **When the fiber server is not running,** a script now stops and says so. Before, it reported tiles
 that were "too dense" and returned no fibers.

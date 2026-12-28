@@ -266,6 +266,25 @@ public final class FiberParams {
     }
 
     /**
+     * The white point a run uses. The setting belongs to the Flow tracer and to ridge enhancement;
+     * without them the automatic value applies, whatever is saved.
+     *
+     * @param tracerKey         "flow", "centerline" or "fire"
+     * @param ridge             whether ridge enhancement is on
+     * @param thresholdNative   background threshold (native units)
+     * @param whitePointSetting the saved white point; 0 or below means automatic
+     * @return the white point, see {@link #fixedWhitePoint}
+     */
+    static double whitePointFor(String tracerKey, boolean ridge, double thresholdNative, double whitePointSetting) {
+        return fixedWhitePoint(thresholdNative, usesWhitePoint(tracerKey, ridge) ? whitePointSetting : 0);
+    }
+
+    /** Whether the White point setting has an effect with this tracer. */
+    static boolean usesWhitePoint(String tracerKey, boolean ridge) {
+        return ridge || "flow".equals(tracerKey);
+    }
+
+    /**
      * Adds the tile's own area and where it meets its neighbors, so the server returns only what lies in
      * that area and keeps short pieces that end at a border until the tiles are stitched. Unchanged when
      * the region is a single tile.
@@ -338,9 +357,9 @@ public final class FiberParams {
         return "fire";
     }
 
-    /** This parameter set's white point (see {@link #fixedWhitePoint}). */
+    /** This parameter set's white point (see {@link #whitePointFor}). */
     public double whitePoint() {
-        return fixedWhitePoint(thresholdNative, whitePointNative);
+        return whitePointFor(tracer, false, thresholdNative, whitePointNative);
     }
 
     /**

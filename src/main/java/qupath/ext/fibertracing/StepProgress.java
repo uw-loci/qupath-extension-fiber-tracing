@@ -108,7 +108,7 @@ public final class StepProgress extends VBox {
 
         Step(String nameText, String tooltip) {
             name = new Label(nameText);
-            detail.setStyle("-fx-font-size: 11; -fx-text-fill: #555;");
+            detail.setStyle("-fx-font-size: 12; -fx-text-fill: #555;");
             row = new HBox(8, bubble, name, detail);
             row.setAlignment(Pos.CENTER_LEFT);
             if (tooltip != null && !tooltip.isBlank()) {

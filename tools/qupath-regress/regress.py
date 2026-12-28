@@ -755,8 +755,19 @@ fx {{ qupath.setProject(p); qupath.openImageEntry(p.getImageList()[0]) }}; retur
     return fp.get("true"), fails
 
 
-def s_white_point_moves_nothing(q):
-    """The White point must not move the threshold: FIRE and Centerline give the same fibers at 5 x and 38 x."""
+def white_point_shown(q):
+    """Whether the White point label and box are visible in the dialog."""
+    v, _ = q.groovy(f'''return fx {{
+    def root = window("{DIALOG}").scene.root
+    def label = root.lookupAll(".label").find {{ it.text == "White point" }}
+    label != null && label.visible && label.managed
+}}''')
+    return str(v).strip() == "true"
+
+
+def s_white_point_only_for_flow(q):
+    """The White point shows only for Flow (or with ridge enhancement), and a value saved for Flow
+    changes nothing in FIRE and Centerline: same fibers, and the automatic value in the readout."""
     reset_hierarchy(q, rects=[(4000, 2500, 1600, 1600)])
     open_dialog(q)
     fails, fp = [], {}
@@ -764,16 +775,59 @@ def s_white_point_moves_nothing(q):
         for name, tracer in (("fire", FIRE), ("centerline", CENTERLINE)):
             got = []
             for white in (0, 253916):  # 0 = 5 x the threshold of 6682
-                set_controls(q, BASE + tracer + [("set", "White point", white)])
+                set_controls(q, BASE + FLOW + [("set", "White point", white)])
+                if not white_point_shown(q):
+                    fails.append("the White point is not shown for Flow")
+                set_controls(q, tracer)
+                if white_point_shown(q):
+                    fails.append(f"{name}: the White point is shown")
                 apply_dialog(q)
                 got.append(strip_ids(fingerprint(q)))
                 close_warnings(q)
             fp[name] = got[0]
             if got[0] != got[1]:
                 fails.append(f"{name}: {diff(got[0], got[1])}")
+        set_controls(q, [("set", "Ridge enhancement (experimental)", "true")])
+        if not white_point_shown(q):
+            fails.append("the White point is not shown with ridge enhancement")
+        set_controls(q, [("set", "Ridge enhancement (experimental)", "false")])
     finally:
-        set_controls(q, [("set", "White point", 0)])
+        set_controls(q, FLOW + [("set", "White point", 0)])
     return fp, fails
+
+
+def s_dialog_is_readable(q):
+    """The dialog opens at a usable size and, at that size, cuts off no label, button or chosen tracer."""
+    reset_hierarchy(q, rects=[(4000, 2500, 1600, 1600)])
+    close_dialogs(q)
+    q.call("qupath_menu", path="Extensions>Fiber Tracing>Trace Fibers...")
+    q.call("qupath_wait", text="Apply to chosen area", window=DIALOG, timeout_s=60)
+    time.sleep(1)
+    size, _ = q.groovy(f'''return fx {{ def w = window("{DIALOG}"); (int) w.width + "x" + (int) w.height }}''')
+    w, h = map(int, str(size).strip().split("x"))
+    fails = [] if w >= 880 and h >= 600 else [f"the dialog opened at {w} x {h}"]
+    cut = {}
+    for name, tracer in (("fire", FIRE), ("flow", FLOW), ("centerline", CENTERLINE)):
+        set_controls(q, tracer)
+        got, _ = q.groovy(f'''def root = window("{DIALOG}").scene.root
+fx {{ root.lookupAll(".titled-pane").each {{ it.animated = false; it.expanded = true }} }}
+sleep 500
+return fx {{
+    root.applyCss(); root.layout()
+    def cut = []
+    root.lookupAll("*").each {{ n ->
+        if (!(n instanceof javafx.scene.control.Labeled) || !n.text || n.width <= 0 || n.disabled) return
+        for (def p = n; p != null; p = p.parent) if (!p.visible || !p.managed && p.parent instanceof javafx.scene.layout.GridPane) return
+        def drawn = n.lookup(".text")?.text
+        if (drawn != null && drawn != n.text && drawn.endsWith("...")) cut << n.text
+        else if (n.wrapText && n.height + 1 < n.prefHeight(n.width)) cut << n.text
+    }}
+    groovy.json.JsonOutput.toJson(cut.unique())
+}}''')
+        cut[name] = json.loads(got)
+        if cut[name]:
+            fails.append(f"{name}: cut off: {cut[name]}")
+    return {"cut": cut}, fails
 
 
 def s_straight_lines(q):
@@ -889,7 +943,8 @@ SCENARIOS = {
     "debris_does_not_rescale": s_debris_does_not_rescale,
     "dense_tiles_fail_unless_adaptive": s_dense_tiles_fail_unless_adaptive,
     "run_checks": s_run_checks,
-    "white_point_moves_nothing": s_white_point_moves_nothing,
+    "white_point_only_for_flow": s_white_point_only_for_flow,
+    "dialog_is_readable": s_dialog_is_readable,
     "straight_lines": s_straight_lines,
 }
 

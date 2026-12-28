@@ -132,7 +132,7 @@ public final class ScopeSection extends VBox {
         classWrap.managedProperty().bind(regionClassAnnotations.selectedProperty());
 
         Label regionHdr = new Label("Analyze:");
-        regionHdr.setStyle("-fx-font-weight: bold; -fx-font-size: 11;");
+        regionHdr.setStyle("-fx-font-weight: bold; -fx-font-size: 12;");
         HBox regionRow = new HBox(15, regionWholeImage, regionAnyAnnotation, regionClassAnnotations);
         regionRow.setAlignment(Pos.CENTER_LEFT);
 

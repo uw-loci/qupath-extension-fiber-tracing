@@ -88,6 +88,15 @@ class NativeTileTest {
     }
 
     @Test
+    void aSavedWhitePointAppliesOnlyToFlowAndRidgeEnhancement() {
+        assertEquals(38000, FiberParams.whitePointFor("flow", false, 1000, 38000));
+        assertEquals(5000, FiberParams.whitePointFor("flow", false, 1000, 0));
+        assertEquals(5000, FiberParams.whitePointFor("fire", false, 1000, 38000));
+        assertEquals(5000, FiberParams.whitePointFor("centerline", false, 1000, 38000));
+        assertEquals(38000, FiberParams.whitePointFor("fire", true, 1000, 38000));
+    }
+
+    @Test
     void outsideTheObjectIsSetToZero() {
         BufferedImage mask = new BufferedImage(3, 1, BufferedImage.TYPE_BYTE_GRAY);
         mask.getRaster().setSample(1, 0, 0, 255);

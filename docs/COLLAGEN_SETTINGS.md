@@ -3,7 +3,7 @@
 Every control in the **Fiber Tracing** dialog, what it does, its units and default, and
 when to change it. The dialog is organised in three stages plus a tuner:
 
-- **①  Thresholding** — what FIRE *sees* (live preview, no analysis).
+- **①  Thresholding** — what the tracer *sees* (live preview, no analysis).
 - **②  Fiber detection** — how FIRE *traces* fibers (the slow step).
 - **Advanced FIRE settings** — rarely-touched backend knobs.
 - **Parameter tuning (Suggest)** — automatic search for the detection knobs.
@@ -27,7 +27,7 @@ when to change it. The dialog is organised in three stages plus a tuner:
 
 ---
 
-## ①  Thresholding (what FIRE sees)
+## ①  Thresholding (what the tracer sees)
 
 These are **instant**: the red mask updates live with no server call, so you tune them by eye.
 The mask shows exactly which pixels FIRE will treat as collagen.
@@ -38,7 +38,6 @@ The mask shows exactly which pixels FIRE will treat as collagen.
 | **Downsample** | *(QuPath-side)* | auto (≈ longest side / 1200) | Resolution reduction before analysis. `1` = full res (small/high-mag regions); `2–8` for large regions. The engine is tuned for ~500 px images, so whole slides need a higher value. Faster + coarser as it rises. |
 | **Smoothing (sigma)** | `sigma_im` | 0 | Gaussian blur applied **before** thresholding and tracing. Raise to suppress noise/grain; lower toward 0 to keep fine detail. (In analysis pixels — it's a blur radius, not a physical distance.) |
 | **Background threshold** | `thresh_im2` | your saved value (first use only: 80th percentile of the region) | Intensity cutoff in the image's **native** units (the values you see when mousing over the image). Pixels at/below it are background. The feedback label shows the % of the region above it. **This is the single biggest lever** — get it right first using the mask. It stays the same when you move to another image, so use one value per imaging method and acquisition settings. |
-| **White point** | *(QuPath-side)* | 0 = 5 x the Background threshold | **Flow:** the brightness scale (native units) Flow uses to judge how clearly a fiber stands out from its surroundings. Higher makes Flow stop sooner on faint fibers, lower makes it follow them further. FIRE and Centerline give the same fibers at any value, unless ridge enhancement is on: it uses the same scale. It also sets what the previews draw as white. It clips no pixel and does not move the threshold. Keep it the same for every image taken with the same method and settings. |
 
 ---
 
@@ -50,6 +49,7 @@ image"** always does the full tiled run.
 | Setting | Param | Default | What it does |
 |---|---|---|---|
 | **Preview scope** | — | One tile (fast) | `One tile` traces just one tile for fast tuning — **double-click the fiber preview** to choose which tile (yellow box). `Whole region` traces all tiles + stitch + TACS (slower). |
+| **White point** | *(QuPath-side)* | 0 = 5 x the Background threshold | Shown for the **Flow** tracer, and for any tracer with Ridge enhancement on. The brightness scale (native units) Flow uses to judge how clearly a fiber stands out from its surroundings: higher makes Flow stop sooner on faint fibers, lower makes it follow them further. The value in use is shown below the box. It also sets what the previews draw as white. It clips no pixel and does not move the threshold. Without Flow or Ridge enhancement the automatic value applies, whatever you typed before. Keep it the same for every image taken with the same method and settings. |
 | **Seed spacing** | `thresh_LMPdist` | 16 µm | Minimum distance between fiber **start-points**. Larger → fewer, more spread-out fibers and less memory; smaller → denser detection. (Sets spacing, not the seed strength.) |
 | **Seed sensitivity** | `thresh_LMP` | 0.2 | How easily a point becomes a start-point. **Lower** accepts weaker spots → **more** seeds → more fibers; raise to seed only the brightest cores. |
 | **Cross-link search box** | `s_xlinkbox` | 0.5 µm (3 px uncalibrated) | Search-box radius for finding nucleation points / cross-links. Larger merges nearby maxima into one seed; smaller keeps them separate. Small boxes followed the most hand-traced fibers in testing (before 0.3.2 the default was 6 µm). |
@@ -100,7 +100,7 @@ receives, at the current **Downsample**.
 | **FIRE min length** | `thresh_flen` | 15 analysis px | FIRE's *own* removal, during linking, of short fibers attached to the network at one end or not at all. Keep it at or below **Min fiber length** (the post-trace filter, in your unit), which is the length cut to tune. |
 | **Interp. spacing** | `s_maxspace` | 5 analysis px | Vertex spacing when interpolating each fiber centerline. Geometry only. |
 | **Angle interval** | `ang_interval` | 5° | Sampling interval used when computing per-fiber angles (orientation/TACS resolution). |
-| **Beam regularisation** | `lambda` | 0.01 | Stiffness of the fiber interpolation (geometry only; doesn't change the count). |
+| **Beam regularization** | `lambda` | 0.01 | Stiffness of the fiber interpolation (geometry only; doesn't change the count). |
 | **Dangling prune** | `thresh_dang_L` | 15 analysis px | Short spurs up to this length at a fiber end would be trimmed. Currently inactive: this build runs dangler removal in its MATLAB-faithful mode, which removes nothing. |
 | **Extra params (JSON)** | — | — | Override any FIRE `value`-dict parameter directly, e.g. `{"thresh_Dxlink": 1.5, "lam_dirdecay": 0.7}`. These win over the controls above. See *Inert parameters* below. |
 

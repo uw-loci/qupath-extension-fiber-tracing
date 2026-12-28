@@ -198,7 +198,7 @@ internals of §4 are sent as typed):
 | FIRE min length | `thresh_flen` | analysis px, sent as typed (§4) |
 | Interp. spacing | `s_maxspace` | analysis px, sent as typed (§4) |
 | Angle interval | `ang_interval` | deg |
-| Beam regularisation | `lambda` | |
+| Beam regularization | `lambda` | |
 | Dangling prune | `thresh_dang_L` | analysis px, sent as typed (§4) |
 | Extra params (JSON) | (any) | **merged last — overrides everything above** |
 

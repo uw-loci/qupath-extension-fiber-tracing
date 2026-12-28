@@ -37,7 +37,8 @@ and lists the files. The main-window PNG is several MB on a HiDPI screen; nothin
 | `debris_does_not_rescale` | the same 1600 px region traced with Flow with and without a saturated 113 px "debris" patch: the fibers more than 60 px from the patch must match (count within 1, length within 1 %) | test images written to `<REGRESS_DIR>/debris/` |
 | `dense_tiles_fail_unless_adaptive` | FIRE with a connected-web cap of 1000 px, so every tile is "too connected": with the preference off every tile fails, no fibers are added and the end-of-run warning appears; with it on the tiles trace | the web cap is set back to 200000 afterwards |
 | `run_checks` | Flow with a threshold recorded as set on another kind of image, so "Wrong kind of image" must fire: one warning window and one record in `runs.json` per run, neither when the master switch is off, the same fibers either way, and no window for a preview | uses the project `batch_two_images` makes |
-| `white_point_moves_nothing` | FIRE and Centerline give the same fibers with the White point at 5 x and at 38 x the threshold | the default White point |
+| `white_point_only_for_flow` | the White point shows only for Flow or with ridge enhancement; a value saved for Flow changes nothing in FIRE and Centerline | FIRE and Centerline at the default |
+| `dialog_is_readable` | the dialog opens at least 880 x 600, and with every section open no label, button or tracer name is cut off, for each tracer | default window size |
 | `straight_lines` | four clean straight lines at 30 degrees across six tiles: every tracer returns 95-105 % of the drawn length (more means it was traced twice at a tile border), all angles 28-32 | test image written to `<REGRESS_DIR>/debris/` |
 
 Every scenario first sets downsample, threshold, minimum length, Smoothing, Seed spacing, the

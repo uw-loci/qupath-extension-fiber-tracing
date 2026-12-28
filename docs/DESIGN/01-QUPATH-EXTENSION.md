@@ -33,18 +33,19 @@ Entry: `show(qupath, tacsDefault)` validates the image/selection, then calls
 
 ### 2a. UI sections (task-flow order, top to bottom)
 
-- **① Thresholding** (`TitledPane`, collapsible) — "what FIRE sees". Objective preset, Collagen
+- **① Thresholding** (`TitledPane`, collapsible) — "what the tracer sees". Objective preset, Collagen
   channel, Downsample, **Smoothing (sigma_im)**, **Background threshold** (native units) + live
   "% above" readout. Right: the **live red mask** canvas (no server call — pure client render).
   Every control here re-renders the mask instantly.
-- **② Fiber detection** (`TitledPane`) — Seed spacing, Seed sensitivity, Cross-link box, Max bend,
+- **② Fiber detection** (`TitledPane`) — Tracer, Parallel fiber distance, **White point** (only while
+  `FiberParams.usesWhitePoint`: Flow, or ridge enhancement; otherwise the automatic value is sent), Seed spacing, Seed sensitivity, Cross-link box, Max bend,
   Angle-extend, Max link angle, Min fiber length, Fiber mode, TACS block. Right: the **fiber
   preview** canvas (synced scroll/zoom with the mask), tile label, and the **Preview action bar**
   (scope box "One tile (fast)" / "Whole region" + Preview + Export tile). Status label below.
 - **Advanced FIRE settings** (`TitledPane`, collapsed, **full-width** below ②) — Distance
   smoothing, Link distance, Max fiber width, Nucleation, Direction decay, **Direction window
   (s_fiberdir)**, **FIRE min length (thresh_flen)**, **Interp. spacing (s_maxspace)**, Angle
-  interval, Beam regularisation, **Dangling prune (thresh_dang_L)**, and the **Extra params (JSON)**
+  interval, Beam regularization, **Dangling prune (thresh_dang_L)**, and the **Extra params (JSON)**
   box. (The bolded four are in FIRE's own units, vertices and analysis px, and sent as typed
   since 0.2.4; until then they were converted from µm — see `03 §4`.)
 - **Parameter tuning / Suggest** (`TitledPane`, collapsed) — Count tolerance, Refinement rounds,

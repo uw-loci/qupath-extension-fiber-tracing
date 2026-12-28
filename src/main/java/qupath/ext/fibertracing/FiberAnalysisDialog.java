@@ -157,6 +157,7 @@ public final class FiberAnalysisDialog {
     private Label tileSizeLabel; // read-only: physical tile size at the current downsample (max tile size is a Preference)
     private javafx.beans.value.ChangeListener<Number> maxTileDimListener; // refreshes tileSizeLabel when the pref changes
     private Spinner<Double> thresholdSpinner; // native intensity units
+    private Label whitePointFeedback;         // the white point in use, below its box
     private Spinner<Double> whitePointSpinner; // native intensity units; 0 = 5 x threshold
     private Label thresholdFeedback;          // live "x% of region above" readout
     private CheckBox twoPassCheck;            // run a 2nd higher-threshold pass for thick bundles
@@ -247,7 +248,7 @@ public final class FiberAnalysisDialog {
     private Spinner<Double> fireFlenAnalysedPxSpinner; // thresh_flen — analysis px
     private Spinner<Double> maxSpaceAnalysedPxSpinner; // s_maxspace — analysis px
     private Spinner<Double> angIntervalSpinner; // ang_interval (deg)
-    private Spinner<Double> lambdaSpinner; // lambda (regularisation)
+    private Spinner<Double> lambdaSpinner; // lambda (regularization)
     private Spinner<Double> dangLenAnalysedPxSpinner; // thresh_dang_L — analysis px
     // Suggest/tuner options
     private Spinner<Double> countTolSpinner; // count tolerance band (percent)
@@ -587,13 +588,14 @@ public final class FiberAnalysisDialog {
                 Math.max(0.0, FiberSocketPreferences.whitePointProperty().get()), step);
         whitePointSpinner.setTooltip(ttip(
                 "Flow tracer: the brightness scale (native units) for judging how clearly a fiber stands "
-                        + "out from its surroundings. FIRE and Centerline give the same fibers at any "
-                        + "value, unless ridge enhancement is on. It also sets what is drawn white in the "
-                        + "previews. No pixel is clipped, and it does not move the Background threshold.\n"
+                        + "out from its surroundings. HIGHER makes Flow stop sooner on faint fibers; "
+                        + "LOWER makes it follow them further.\n"
                         + "0 = automatic: 5 x the Background threshold.\n"
-                        + "HIGHER makes Flow stop sooner on faint fibers; LOWER makes it follow them "
-                        + "further. Keep it the same for every image taken with the same method and "
-                        + "settings."));
+                        + "It also sets what is drawn white in the previews. No pixel is clipped, and it "
+                        + "does not move the Background threshold. Keep it the same for every image taken "
+                        + "with the same method and settings.\n"
+                        + "Shown only when it has an effect: with the Flow tracer, or with Ridge "
+                        + "enhancement (under Advanced). Otherwise the automatic value is used."));
         whitePointSpinner.valueProperty().addListener((o, ov, nv) -> {
             FiberSocketPreferences.whitePointProperty().set(nv == null ? 0.0 : nv);
             updateThresholdFeedback();
@@ -723,7 +725,7 @@ public final class FiberAnalysisDialog {
                 + ANNOTATION_WARN_COUNT + " can slow down or crash QuPath. You'll be asked to confirm "
                 + "above that.");
         annotationWarnLabel.setWrapText(true);
-        annotationWarnLabel.setStyle("-fx-font-size: 11; -fx-text-fill: #c0392b;");
+        annotationWarnLabel.setStyle("-fx-font-size: 12; -fx-text-fill: #c0392b;");
         annotationWarnLabel.visibleProperty().bind(detectionsCheck.selectedProperty().not());
         annotationWarnLabel.managedProperty().bind(annotationWarnLabel.visibleProperty());
 
@@ -839,7 +841,7 @@ public final class FiberAnalysisDialog {
                         + "SMALLER = finer sampling (higher orientation/TACS resolution); LARGER = "
                         + "coarser. Default 5."));
         lambdaSpinner.setTooltip(ttip(
-                "Beam-fit regularisation / spline tension (lambda) in fiber interpolation. HIGHER = "
+                "Beam-fit regularization / spline tension (lambda) in fiber interpolation. HIGHER = "
                         + "stiffer, straighter centerline; LOWER = follows every wiggle. Geometry only "
                         + "— doesn't change the fiber count. Default 0.01."));
         dangLenAnalysedPxSpinner.setTooltip(ttip(
@@ -1015,10 +1017,9 @@ public final class FiberAnalysisDialog {
         t1.addRow(r1++, new Label("Tile size"), tileSizeLabel);
         t1.addRow(r1++, new Label("Smoothing (sigma, px)"), smoothingSpinner);
         t1.addRow(r1++, new Label("Background threshold"), thresholdSpinner);
-        thresholdFeedback.setStyle("-fx-font-size: 11;");
+        thresholdFeedback.setStyle("-fx-font-size: 12;");
         thresholdFeedback.setWrapText(true); // wrap instead of truncating with "..."
         t1.add(thresholdFeedback, 1, r1++);
-        t1.addRow(r1++, new Label("White point"), whitePointSpinner);
         t1.add(twoPassCheck, 1, r1++);
         t1.addRow(r1++, new Label("2nd-pass threshold"), secondThresholdSpinner);
         // NOTE: ridgeCheck is intentionally NOT here — ridge replaces the image FIRE traces on
@@ -1047,15 +1048,15 @@ public final class FiberAnalysisDialog {
         maskScroll.setPrefSize(PREVIEW_MAX + 16, previewViewportH);
         Label maskHdr = new Label("Threshold mask — updates live (no analysis)");
         maskHdr.setStyle("-fx-font-weight: bold;");
-        Label maskNote = new Label("Violet = the pixels FIRE will treat as collagen, given this "
+        Label maskNote = new Label("Violet = the pixels the tracer will treat as collagen, given this "
                 + "channel, downsample, smoothing and threshold.");
         maskNote.setWrapText(true);
-        maskNote.setStyle("-fx-font-size: 11;");
+        maskNote.setStyle("-fx-font-size: 12;");
         // Tile grid, selection and export live with the fiber preview (stage ②), where the
         // 'One tile (fast)' preview actually runs — created here, added to fiberBox below.
         maskTileLabel = new Label();
         maskTileLabel.setWrapText(true);
-        maskTileLabel.setStyle("-fx-font-size: 11; -fx-font-weight: bold;");
+        maskTileLabel.setStyle("-fx-font-size: 12; -fx-font-weight: bold;");
         Button exportTileBtn = new Button("Export tile…");
         exportTileBtn.setTooltip(ttip(
                 "Save the EXACT pixels of the selected tile (the prescaled gray image FIRE analyzes) "
@@ -1097,7 +1098,7 @@ public final class FiberAnalysisDialog {
         HBox.setHgrow(maskBox, Priority.NEVER);
         javafx.scene.control.TitledPane tp1 =
                 new javafx.scene.control.TitledPane(
-                        "①  Thresholding  (what FIRE sees — collapse once it's set)", sec1);
+                        "①  Thresholding  (what the tracer sees — collapse once it's set)", sec1);
         tp1.setCollapsible(true);
         tp1.setExpanded(true);
 
@@ -1120,13 +1121,13 @@ public final class FiberAnalysisDialog {
         Label depNote = new Label("Detection also uses the ① settings above (downsample, smoothing, "
                 + "threshold) — those define the pixels it runs on.");
         depNote.setWrapText(true);
-        depNote.setStyle("-fx-font-size: 11; -fx-font-style: italic;");
+        depNote.setStyle("-fx-font-size: 12; -fx-font-style: italic;");
         // Visible note (not a tooltip): our Max link angle uses a 0–90° deviation, which
         // differs from CT-FIRE's thresh_linka convention (180−θ).
         Label linkAngleNote = new Label("Max link angle = deviation from straight (0–90°). "
                 + "Differs from CT-FIRE thresh_linka (180−θ): 30° here ≡ CT-FIRE 150.");
         linkAngleNote.setWrapText(true);
-        linkAngleNote.setStyle("-fx-font-size: 10; -fx-font-style: italic;");
+        linkAngleNote.setStyle("-fx-font-size: 12; -fx-font-style: italic;");
         // Preview scope moved to the Preview action bar (it controls the Preview button, not
         // detection). The commit options (whole-image / detections / clear-existing) moved to the
         // Output options group near "Apply to chosen area". What stays here are the detection knobs.
@@ -1166,25 +1167,48 @@ public final class FiberAnalysisDialog {
                 + "mean/max/SD) and all work with Preview."));
         rememberCombo(tracerCombo, FiberSocketPreferences.tracerProperty());
         rememberPerUnit(flowParallelSpinner, FiberSocketPreferences.flowParallelProperty());
-        t2.addRow(r2++, lbl("Tracer"), tracerCombo);
+        // Spans both columns: the field column is too narrow for the tracer names.
+        Label tracerLbl = new Label("Tracer");
+        tracerLbl.setMinWidth(Region.USE_PREF_SIZE);
+        tracerLbl.setTooltip(ttip(tracerCombo.getTooltip().getText()));
+        HBox tracerRow = new HBox(10, tracerLbl, tracerCombo);
+        tracerRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(tracerCombo, Priority.ALWAYS);
+        t2.add(tracerRow, 0, r2++, 2, 1);
         fireNote = new Label("FIRE is not installed on the fiber server, so the FIRE tracer and "
                 + "parameter tuning are not shown and the FIRE settings below have no effect. "
                 + "Flow and Centerline work as usual.");
         fireNote.setWrapText(true);
-        fireNote.setStyle("-fx-font-size: 11; -fx-text-fill: -fx-accent;");
+        fireNote.setStyle("-fx-font-size: 12; -fx-text-fill: -fx-accent;");
         fireNote.setVisible(false);
         fireNote.setManaged(false);
         t2.add(fireNote, 0, r2++, 2, 1);
         javafx.scene.control.Label flowParLbl = unitLbl("Parallel fiber distance (%s)");
         t2.addRow(r2++, flowParLbl, flowParallelSpinner);
-        // Only meaningful for the flow tracer; grey it out otherwise rather than hide it, so the
-        // control does not jump around when the tracer changes.
+        Label whitePointLbl = new Label("White point");
+        t2.addRow(r2++, whitePointLbl, whitePointSpinner);
+        whitePointFeedback = new Label();
+        whitePointFeedback.setWrapText(true);
+        whitePointFeedback.setStyle("-fx-font-size: 12;");
+        t2.add(whitePointFeedback, 1, r2++);
         Runnable syncFlowPar = () -> {
             boolean on = TRACER_FLOW.equals(tracerCombo.getValue());
             flowParallelSpinner.setDisable(!on);
             flowParLbl.setDisable(!on);
+            boolean white = usesWhitePoint();
+            for (javafx.scene.Node n : List.of(whitePointLbl, whitePointSpinner, whitePointFeedback)) {
+                n.setVisible(white);
+                n.setManaged(white);
+            }
         };
-        tracerCombo.valueProperty().addListener((o, a2, b2) -> syncFlowPar.run());
+        Runnable whitePointUseChanged = () -> {
+            syncFlowPar.run();
+            updateThresholdFeedback();
+            redrawMask();
+            refreshBackground();
+        };
+        tracerCombo.valueProperty().addListener((o, a2, b2) -> whitePointUseChanged.run());
+        ridgeCheck.selectedProperty().addListener((o, a2, b2) -> whitePointUseChanged.run());
         syncFlowPar.run();
         // Detection presets: one pick sets several tracing knobs at once (a tuned starting point the
         // user then refines). "Custom" is the leave-as-is state; editing any preset-controlled knob
@@ -1203,7 +1227,7 @@ public final class FiberAnalysisDialog {
                 + "seeding, more curvature — pair with the flow filter to keep it clean)."));
         Label presetWarn = new Label("⚠ Selecting a preset changes several settings below.");
         presetWarn.setWrapText(true);
-        presetWarn.setStyle("-fx-font-size: 11; -fx-text-fill: -fx-accent;");
+        presetWarn.setStyle("-fx-font-size: 12; -fx-text-fill: -fx-accent;");
         presetCombo.valueProperty().addListener((o, ov, nv) -> {
             if (nv != null && !PRESET_CUSTOM.equals(nv)) applyDetectionPreset(nv);
         });
@@ -1232,8 +1256,8 @@ public final class FiberAnalysisDialog {
         GridPane adv = new GridPane();
         adv.setHgap(10);
         adv.setVgap(6);
-        adv.setPadding(new Insets(6, 0, 0, 0));
-        adv.getColumnConstraints().addAll(labelCol(), fieldCol());
+        adv.setPadding(new Insets(8));
+        adv.getColumnConstraints().addAll(wideLabelCol(), fieldCol());
         for (var ctl : new javafx.scene.control.Control[] {
             distSmoothSpinner, linkDistSpinner, maxWidthSpinner,
             dxlinkSpinner, dirDecaySpinner, fiberDirVerticesSpinner, fireFlenAnalysedPxSpinner,
@@ -1251,7 +1275,7 @@ public final class FiberAnalysisDialog {
         adv.addRow(ar++, new Label("FIRE min length (analysis px)"), fireFlenAnalysedPxSpinner);
         adv.addRow(ar++, new Label("Interp. spacing (analysis px)"), maxSpaceAnalysedPxSpinner);
         adv.addRow(ar++, new Label("Angle interval (deg)"), angIntervalSpinner);
-        adv.addRow(ar++, new Label("Beam regularisation"), lambdaSpinner);
+        adv.addRow(ar++, new Label("Beam regularization"), lambdaSpinner);
         adv.addRow(ar++, new Label("Dangling prune (analysis px)"), dangLenAnalysedPxSpinner);
         adv.add(ridgeCheck, 0, ar++, 2, 1); // experimental detection MODE — tucked in Advanced
         Label extraLabel = new Label("Extra params (JSON)");
@@ -1348,8 +1372,8 @@ public final class FiberAnalysisDialog {
         GridPane srv = new GridPane();
         srv.setHgap(10);
         srv.setVgap(6);
-        srv.setPadding(new Insets(6, 0, 0, 0));
-        srv.getColumnConstraints().addAll(labelCol(), fieldCol());
+        srv.setPadding(new Insets(8));
+        srv.getColumnConstraints().addAll(wideLabelCol(), fieldCol());
         for (var ctl : new javafx.scene.control.Control[] {densityCapSpinner, seedCapSpinner,
                 webCapSpinner, fireTimeoutSpinner, splitJumpMultSpinner, splitGapFracSpinner,
                 edgeTrimSpinner, flowCohSpinner}) {
@@ -1431,12 +1455,12 @@ public final class FiberAnalysisDialog {
         previewBar.setPadding(new Insets(6));
         previewBar.setStyle("-fx-border-color: -fx-box-border; -fx-border-radius: 4; "
                 + "-fx-background-radius: 4;");
-        Label runNote = new Label("Runs FIRE on the region (a few seconds). "
+        Label runNote = new Label("Traces fibers in the region (a few seconds). "
                 + "'One tile (fast)' does the highlighted tile (double-click the preview above to "
                 + "pick one); 'Whole region' does all tiles + stitch + TACS. "
                 + "Scroll to zoom either preview, drag to pan — both stay in sync.");
         runNote.setWrapText(true);
-        runNote.setStyle("-fx-font-size: 11;");
+        runNote.setStyle("-fx-font-size: 12;");
         statusLabel = new Label(String.format(
                 "Region %d x %d px at (%d, %d)%s. Click 'Preview fibers' to run detection.",
                 rw, rh, rx, ry,
@@ -1457,7 +1481,7 @@ public final class FiberAnalysisDialog {
                 "Region = bounding box of your selection. For TACS, select a LARGER region, "
                         + "then pick the tumor annotation (inside it) as the boundary.");
         hint.setWrapText(true);
-        hint.setStyle("-fx-font-size: 11;");
+        hint.setStyle("-fx-font-size: 12;");
 
         // --- Parameter tuning (Suggest): the Suggest button lives WITH its options here, not in
         // the footer, so the trigger and the settings that govern it are one unit. ---
@@ -1470,7 +1494,7 @@ public final class FiberAnalysisDialog {
                 + "2) trace the real fibers inside them as LINE annotations (≥ ~8 total); "
                 + "3) click 'Suggest parameters…' — the search matches that pooled traced count.");
         tuneInstr.setWrapText(true);
-        tuneInstr.setStyle("-fx-font-size: 11;");
+        tuneInstr.setStyle("-fx-font-size: 12;");
         countTolSpinner.setMaxWidth(Double.MAX_VALUE);
         maxRoundsSpinner.setMaxWidth(Double.MAX_VALUE);
         GridPane tuneGrid = new GridPane();
@@ -1522,7 +1546,7 @@ public final class FiberAnalysisDialog {
         // right under the button you clicked, so it never looks like nothing happened.
         tuneFeedback = new Label();
         tuneFeedback.setWrapText(true);
-        tuneFeedback.setStyle("-fx-font-size: 11;");
+        tuneFeedback.setStyle("-fx-font-size: 12;");
         tuneFeedback.setManaged(false);
         tuneFeedback.setVisible(false);
         VBox tuneBox = new VBox(8, tuneInstr, tuneGrid, suggestRow, testExportRow, tuneFeedback);
@@ -1572,7 +1596,7 @@ public final class FiberAnalysisDialog {
         Hyperlink settingsLink = new Hyperlink("Collagen-detection settings reference");
         settingsLink.setOnAction(e -> QuPathGUI.openInBrowser(DOC_SETTINGS));
         Label docPrefix = new Label("Documentation:");
-        docPrefix.setStyle("-fx-font-size: 11;");
+        docPrefix.setStyle("-fx-font-size: 12;");
         // Export/import the full detection config to a shareable .json (reproducibility, and a
         // safety net so a preset / Suggest doesn't permanently lose a hand-tuned configuration).
         Button saveSettingsBtn = new Button("Save settings…");
@@ -1603,7 +1627,7 @@ public final class FiberAnalysisDialog {
                 + "batch wrote to it."));
         reloadBtn.setOnAction(e -> reloadCurrentImage());
         Label projLbl = new Label("Project:");
-        projLbl.setStyle("-fx-font-size: 11;");
+        projLbl.setStyle("-fx-font-size: 12;");
         HBox projectBar = new HBox(8, projLbl, runProjectBtn, reloadBtn);
         projectBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
 
@@ -1613,7 +1637,7 @@ public final class FiberAnalysisDialog {
         exclusionSection = new ExclusionSection(stage, this::projectDirFile);
         exclusionSection.setImageData(imageData);
         javafx.scene.control.TitledPane tp0 = new javafx.scene.control.TitledPane(
-                "⓪  Exclude regions  (optional — nuclei, blobs, anything not collagen)",
+                "Exclude regions  (optional — nuclei, blobs, anything not collagen)",
                 exclusionSection);
         tp0.setCollapsible(true);
         tp0.setExpanded(false);
@@ -1630,9 +1654,10 @@ public final class FiberAnalysisDialog {
         // Fixed-comfortable width (the fixed-size previews set the natural width; stretching buys
         // nothing); cap height to the screen and rely on the root scroll for tall expansions.
         stage.setMinWidth(820);
-        stage.setWidth(900);
         double screenH = javafx.stage.Screen.getPrimary().getVisualBounds().getHeight();
-        stage.setHeight(Math.min(960, screenH - 80));
+        double openH = Math.min(960, screenH - 80);
+        stage.setWidth(900);
+        stage.setHeight(openH);
         stage.setMaxHeight(screenH);
 
         // Stay in sync with QuPath: follow selection (region) and hierarchy (boundary list)
@@ -1674,7 +1699,10 @@ public final class FiberAnalysisDialog {
         // layout pass a control's not-yet-skinned preferred width can over-claim the form column,
         // squishing the preview until the first interaction forces a re-layout. Force that re-layout
         // once now, after the scene is realized, so the split is correct from the start.
+        // The size is set again too: on Linux the window can open at its minimum size.
         Platform.runLater(() -> {
+            stage.setWidth(900);
+            stage.setHeight(openH);
             rootScroll.applyCss();
             rootScroll.layout();
         });
@@ -1775,13 +1803,20 @@ public final class FiberAnalysisDialog {
         VBox box = new VBox(spacing);
         if (title != null) {
             Label h = new Label(title);
-            h.setStyle("-fx-font-weight: bold; -fx-font-size: 11;");
+            h.setStyle("-fx-font-weight: bold; -fx-font-size: 12;");
             box.getChildren().add(h);
         }
         box.getChildren().addAll(children);
         box.setPadding(new Insets(8));
         box.setStyle("-fx-border-color: -fx-box-border; -fx-border-radius: 4; -fx-background-radius: 4;");
         return box;
+    }
+
+    /** Label column of the full-width forms, wide enough for their longest label. */
+    private static ColumnConstraints wideLabelCol() {
+        ColumnConstraints c = labelCol();
+        c.setPrefWidth(230);
+        return c;
     }
 
     /** Right (field) column: grows to fill. */
@@ -2196,12 +2231,16 @@ public final class FiberAnalysisDialog {
         // tile can far exceed the region average and be the one that trips the server density guard.
         String txt = String.format("%.1f%% of region above", fractionAbove(statSampleNative, t) * 100.0);
         if (tileSampleNative != null && tileSampleNative.length > 0) {
-            txt += String.format("   •   %.1f%% of this tile", fractionAbove(tileSampleNative, t) * 100.0);
+            txt += String.format("%n%.1f%% of this tile above", fractionAbove(tileSampleNative, t) * 100.0);
         }
-        boolean auto = whitePointSpinner == null || whitePointSpinner.getValue() == null
-                || whitePointSpinner.getValue() <= t;
-        txt += String.format("%nWhite point %s%s", trimNum(whitePointNative()), auto ? " (automatic: 5 x threshold)" : "");
         thresholdFeedback.setText(txt);
+        if (whitePointFeedback != null) {
+            Double typed = whitePointSpinner.getValue();
+            String used = trimNum(whitePointNative());
+            whitePointFeedback.setText(typed == null || typed <= 0
+                    ? "Automatic: " + used + " (5 x threshold)"
+                    : typed <= t ? "Must be above the threshold. Using " + used + " (5 x threshold)." : "");
+        }
     }
 
     /**
@@ -2526,7 +2565,7 @@ public final class FiberAnalysisDialog {
         String color = "ok".equals(kind) ? "#0a7d2c" : ("warn".equals(kind) ? "#b35900" : "#1565c0");
         Runnable r = () -> {
             tuneFeedback.setText(msg);
-            tuneFeedback.setStyle("-fx-font-size: 11; -fx-font-weight: bold; -fx-text-fill: " + color + ";");
+            tuneFeedback.setStyle("-fx-font-size: 12; -fx-font-weight: bold; -fx-text-fill: " + color + ";");
             tuneFeedback.setManaged(true);
             tuneFeedback.setVisible(true);
         };
@@ -2884,15 +2923,21 @@ public final class FiberAnalysisDialog {
         return ov != null ? ov : thresholdSpinner.getValue();
     }
 
+    /** Whether the White point setting has an effect with the current tracer and ridge setting. */
+    private boolean usesWhitePoint() {
+        String tracer = tracerCombo != null ? tracerCombo.getValue() : FiberSocketPreferences.tracerProperty().get();
+        return FiberParams.usesWhitePoint(FiberParams.tracerKey(tracer), ridgeOn());
+    }
+
     /**
-     * White point (native units): the White point setting, or 5 x the Background threshold when it
-     * is 0. It sets the Flow tracer's confidence scale and the brightness of the previews; it does
+     * White point (native units): the White point setting while it is in use, otherwise 5 x the
+     * Background threshold. It sets the Flow tracer's confidence scale and the brightness of the previews; it does
      * not change the threshold or clip any pixel.
      */
     private double whitePointNative() {
         double setting = whitePointSpinner != null && whitePointSpinner.getValue() != null
                 ? whitePointSpinner.getValue() : FiberSocketPreferences.whitePointProperty().get();
-        return FiberParams.fixedWhitePoint(currentThresholdNative(), setting);
+        return FiberParams.fixedWhitePoint(currentThresholdNative(), usesWhitePoint() ? setting : 0);
     }
 
     /** Pull the "overrides" object out of a built meta JSON, for logging what FIRE receives. */
@@ -5238,7 +5283,7 @@ public final class FiberAnalysisDialog {
         }
         Label note = new Label(noteText);
         note.setWrapText(true);
-        note.setStyle("-fx-font-size: 11;");
+        note.setStyle("-fx-font-size: 12;");
         note.setPadding(new Insets(8, 10, 0, 10));
 
         Button preview = new Button("Apply Selected and Preview  ▶");
@@ -5283,7 +5328,7 @@ public final class FiberAnalysisDialog {
     /** A small bold section heading inside the suggested-parameters list. */
     private static Label sectionLabel(String text) {
         Label l = new Label(text);
-        l.setStyle("-fx-font-weight: bold; -fx-font-size: 11; -fx-text-fill: #444;");
+        l.setStyle("-fx-font-weight: bold; -fx-font-size: 12; -fx-text-fill: #444;");
         l.setPadding(new Insets(6, 0, 0, 0));
         return l;
     }
