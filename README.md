@@ -38,7 +38,7 @@ The tracing runs in a small Python server on your own computer, which QuPath sta
 
 ## What it looks like
 
-The example below is collagen imaged by polarized-light birefringence, analyzed across a whole
+The slide below is collagen imaged by polarized-light birefringence, analyzed across a whole
 slide. Each fiber becomes a QuPath object carrying its own measurements, so everything
 downstream (filtering, classification, export, measurement maps) behaves like any other
 QuPath detection.
@@ -48,13 +48,12 @@ QuPath detection.
 *A whole slide after a full run. Magenta shows the traced fibers. The run is tiled
 automatically, and fibers crossing a tile seam are stitched back together.*
 
-| Detection on one tile | The same fibers, color-coded |
+| Detection on one tile | Fibers colored by a measurement |
 |---|---|
-| ![Threshold mask and traced fibers on one tile](docs/images/tile-threshold-and-fibers.jpg) | ![Fibers colored by angle in QuPath's measurement maps](docs/images/measurement-map-angle.jpg) |
-| **Cyan** is the threshold mask: the collagen a tracer is allowed to follow. **Orange** is the traced fiber centerline. Nothing outside the cyan can become a fiber, so the mask is the first thing to check when something you expected is missing. | The same region with QuPath's **Measurement maps** coloring each fiber by **angle**. Every per-fiber measurement is available this way: length, width, straightness, curvature, and the crimp/kink metrics. |
+| ![Threshold mask and traced fibers on one tile](docs/images/tile-mask-and-fibers.png) | ![Fibers colored by angle in QuPath's measurement maps](docs/images/measurement-map-angle.jpg) |
+| **Violet** is the threshold mask: the collagen a tracer is allowed to follow. **Yellow** is the center line of each traced fiber. Nothing outside the violet can become a fiber, so the mask is the first thing to check when something you expected is missing. (Another image: `real1.tif`, a second harmonic generation test image from LOCI's [tme-quant](https://github.com/uw-loci/tme-quant) repository.) | A region of the slide above, with QuPath's **Measurement maps** coloring each fiber by **angle**. Every per-fiber measurement is available this way: length, width, straightness, curvature, and the crimp/kink metrics. |
 
-> **Click either image to see the fibers.** They are fine lines and do not survive being
-> shrunk to fit this page; the orange traces in particular all but vanish against the cyan mask.
+> **Click either image to see the fibers at full size.**
 
 ---
 
@@ -183,16 +182,22 @@ You can change the launcher path any time via
 
 1. **Open an image** and draw/select an **area annotation** over the tissue you want to analyze.
 2. **Extensions ▸ Fiber Tracing ▸ Trace Fibers…**
-3. **① Thresholding** — pick the collagen channel and set the **Background threshold** by eye: the
-   red mask shows exactly which pixels the tracers will treat as collagen. Adjust **Downsample** and
-   **Smoothing** here too. Collapse this section once it looks right.
-4. **② Fiber detection** — click **Preview fibers** to trace. Scroll to zoom either preview, drag
-   to pan (they stay in sync), and **double-click** to pick the tile for "One tile (fast)".
-5. **Tune automatically (optional)** — trace a few real fibers as **line** annotations inside your
-   region, then **Suggest parameters…**. It searches the detection knobs to match your traced
-   count and ranks the results; select a row to load it, **Preview selected** to see it.
-6. **Add to image** — commits the fibers as `Fiber` (and `TACS-2/3`) objects. The dialog stays
-   open so you can run more regions; it follows your QuPath selection live.
+3. **① Thresholding**: pick the collagen channel and set the **Background threshold** by eye. The
+   violet mask shows exactly which pixels the tracers will treat as collagen. Set **Downsample**
+   here too. Collapse this section once it looks right.
+4. **② Fiber detection**: choose the **Tracer**. The window then shows only the settings that
+   tracer uses. Click **Preview fibers** to trace. Scroll to zoom either preview, drag to pan (they
+   stay in sync), and **double-click** to pick the tile for "One tile (fast)".
+5. **Tune automatically (optional, FIRE only)**: trace a few real fibers as **line** annotations
+   inside your region, then **Suggest parameters…**. It searches FIRE's settings to match your
+   traced count and ranks the results; select a row to load it, **Preview selected** to see it.
+6. **Apply to chosen area** adds the fibers to the image as `Fiber` (and `TACS-2/3`) objects. The
+   window stays open so you can run more regions; it follows your QuPath selection live.
+
+![The Trace Fibers window](docs/images/trace-fibers-window.png)
+
+*The Trace Fibers window: the threshold mask (violet) above, and the traced fibers below. Image: `real1.tif`, a second harmonic
+generation test image from LOCI's [tme-quant](https://github.com/uw-loci/tme-quant) repository.*
 
 For TACS: select a larger region, tick **Classify TACS…**, and choose a tumor-boundary annotation
 that sits inside the region.
@@ -213,7 +218,7 @@ A complete walkthrough of every control is in
   **Extensions ▸ Fiber Tracing ▸ Self-test fiber engine…**. It runs a tracer on a built-in test image full
   of obvious fibers and tells you whether the *engine itself* works:
   - **"Fiber engine OK ✓"** → the engine is fine; it's a settings/image issue — set the Background
-    threshold so the red mask outlines collagen (not noise), and see
+    threshold so the violet mask outlines collagen (not noise), and see
     [docs/COLLAGEN_SETTINGS.md](docs/COLLAGEN_SETTINGS.md).
   - **"Fiber engine PROBLEM ✗ … traced 0 fibers"** → the compiled backend loaded (`backend = real`)
     but doesn't run on this machine — the prebuilt binary doesn't match your libraries. **Fix

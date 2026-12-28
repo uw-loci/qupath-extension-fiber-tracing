@@ -53,7 +53,7 @@ happen, and they must stay **mutually consistent**:
 2. The user's **Background threshold** (native) → **`thresh_im2`** (0-255), the value FIRE
    thresholds at.
 
-If the prescale and the threshold use different reference points, the red mask the user tunes
+If the prescale and the threshold use different reference points, the violet mask the user tunes
 against no longer matches what FIRE actually receives — and you get silent 0-fiber failures.
 
 ## 2. The intensity pipeline (native → what FIRE sees)

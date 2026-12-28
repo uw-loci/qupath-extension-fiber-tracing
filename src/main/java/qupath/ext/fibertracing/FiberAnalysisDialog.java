@@ -175,7 +175,6 @@ public final class FiberAnalysisDialog {
     private double[] tileSampleNative = new double[0]; // native samples of the SELECTED tile (per-tile %)
     private Spinner<Double> minLenSpinner; // um or px
     private Spinner<Double> seedSpacingSpinner; // µm (calibrated) / full-res px — downsample-independent
-    private ChoiceBox<String> fiberModeBox;
     private CheckBox tacsCheck;
     private ChoiceBox<String> boundaryBox;
     private Spinner<Double> tacsZoneSpinner; // um or px
@@ -303,6 +302,8 @@ public final class FiberAnalysisDialog {
     private Label tuneFeedback; // local result line under the Calibrate/Suggest buttons
     private Button suggestBtn;
     private javafx.scene.control.TitledPane tunePane;
+    private boolean fireMissing;               // the fiber server has no FIRE
+    private final List<ApplicableRows> settingRows = new ArrayList<>();
     private Label fireNote;
     private Button previewBtn;
     private Button addBtn;
@@ -594,8 +595,7 @@ public final class FiberAnalysisDialog {
                         + "It also sets what is drawn white in the previews. No pixel is clipped, and it "
                         + "does not move the Background threshold. Keep it the same for every image taken "
                         + "with the same method and settings.\n"
-                        + "Shown only when it has an effect: with the Flow tracer, or with Ridge "
-                        + "enhancement (under Advanced). Otherwise the automatic value is used."));
+                        + "Also used by Ridge enhancement (under Advanced), with any tracer."));
         whitePointSpinner.valueProperty().addListener((o, ov, nv) -> {
             FiberSocketPreferences.whitePointProperty().set(nv == null ? 0.0 : nv);
             updateThresholdFeedback();
@@ -626,7 +626,6 @@ public final class FiberAnalysisDialog {
                         + "HIGHER (thick bundles): raise it until a solid bright bundle breaks into its "
                         + "internal striations in the ① preview.\n"
                         + "Only used when 'Two-pass' is ticked."));
-        secondThresholdSpinner.disableProperty().bind(twoPassCheck.selectedProperty().not());
         ridgeCheck = new CheckBox("Ridge enhancement (experimental)");
         ridgeCheck.setWrapText(true);
         ridgeCheck.setTooltip(ttip(
@@ -676,13 +675,6 @@ public final class FiberAnalysisDialog {
         // run time so the physical spacing is unaffected by the downsample. Default 16 µm
         // ≈ the old 8-analysed-px default at downsample 4 and ~0.5 µm/px.
         seedSpacingSpinner = spinnerD(1.0, 200.0, 16.0, 1.0);
-        fiberModeBox = new ChoiceBox<>();
-        fiberModeBox.getItems().addAll("Merged fibers", "Segments");
-        fiberModeBox.getSelectionModel().select(FiberSocketPreferences.getFiberMode() == 1 ? 1 : 0);
-        fiberModeBox.setTooltip(ttip(
-                "'Merged fibers' joins traced pieces into whole continuous fibers — best for long "
-                        + "collagen bundles and most analyses. 'Segments' keeps each traced piece "
-                        + "separate — use when short straight segments are your unit of measurement."));
 
         tacsCheck = new CheckBox("Classify TACS relative to a boundary");
         tacsCheck.setWrapText(true);
@@ -816,7 +808,7 @@ public final class FiberAnalysisDialog {
                 "Direction decay (lam_dirdecay, 0–1): how quickly the tracer's heading turns toward "
                         + "each new local step. HIGHER (→0.8) lets the heading swing to follow the "
                         + "ridge — traces bend and follow curves; LOWER (→0) holds the running heading "
-                        + "almost fixed — traces stay straight and resist turning. Default 0.5. For "
+                        + "almost fixed — traces stay straight and resist turning. Default 0.3. For "
                         + "wavy/curly fibers raise this AND lower Seed spacing (the vertices must be "
                         + "close enough to bend between)."));
         fiberDirVerticesSpinner.setTooltip(ttip(
@@ -934,7 +926,8 @@ public final class FiberAnalysisDialog {
         extraParamsArea.setPrefRowCount(3);
         extraParamsArea.setWrapText(true);
         extraParamsArea.setTooltip(ttip(
-                "Override any FIRE 'value'-dict parameter; these win over the controls above. "
+                "Override any FIRE 'value'-dict parameter; these win over the controls above. Flow and "
+                        + "Centerline read only thresh_im2, LL1 and widMAX. "
                         + "Live keys include thresh_Dxlink, lam_dirdecay, s_fiberdir, thresh_flen, "
                         + "s_maxspace, ang_interval, lambda, thresh_dang_L. LL1 (min length) and widMAX "
                         + "(max width) are applied server-side. NO effect in this FIRE-only build: "
@@ -1048,8 +1041,8 @@ public final class FiberAnalysisDialog {
         maskScroll.setPrefSize(PREVIEW_MAX + 16, previewViewportH);
         Label maskHdr = new Label("Threshold mask — updates live (no analysis)");
         maskHdr.setStyle("-fx-font-weight: bold;");
-        Label maskNote = new Label("Violet = the pixels the tracer will treat as collagen, given this "
-                + "channel, downsample, smoothing and threshold.");
+        Label maskNote = new Label("Violet = the pixels the tracer will treat as collagen with the settings "
+                + "on the left.");
         maskNote.setWrapText(true);
         maskNote.setStyle("-fx-font-size: 12;");
         // Tile grid, selection and export live with the fiber preview (stage ②), where the
@@ -1114,12 +1107,12 @@ public final class FiberAnalysisDialog {
         for (var ctl : new javafx.scene.control.Control[] {
             previewScopeBox, seedSpacingSpinner, seedSensSpinner, xlinkBoxSpinner,
             bendAngleSpinner, angleExtendSpinner, linkAngleSpinner,
-            minLenSpinner, fiberModeBox, tacsZoneSpinner
+            minLenSpinner, tacsZoneSpinner
         }) {
             ctl.setMaxWidth(Double.MAX_VALUE);
         }
-        Label depNote = new Label("Detection also uses the ① settings above (downsample, smoothing, "
-                + "threshold) — those define the pixels it runs on.");
+        Label depNote = new Label("Detection also uses the ① settings above: they define the pixels it "
+                + "runs on.");
         depNote.setWrapText(true);
         depNote.setStyle("-fx-font-size: 12; -fx-font-style: italic;");
         // Visible note (not a tooltip): our Max link angle uses a 0–90° deviation, which
@@ -1160,9 +1153,8 @@ public final class FiberAnalysisDialog {
                 + "Flow (orientation field) — follows the local fiber direction through the thresholded "
                 + "collagen and keeps the longest traces, spaced by the 'Parallel fiber distance'. Also "
                 + "NOT the CT-FIRE algorithm.\n\n"
-                + "Centerline and Flow use the Background threshold and Min fiber length; the FIRE "
-                + "settings (Smoothing, Seed spacing, Seed sensitivity, the link, bend and extend "
-                + "settings, Detection preset) have no effect on them.\n\n"
+                + "The dialog shows only the settings the chosen tracer uses. Hidden settings keep "
+                + "their values and have no effect.\n\n"
                 + "All three produce the same measurements (length, angle, straightness, width "
                 + "mean/max/SD) and all work with Preview."));
         rememberCombo(tracerCombo, FiberSocketPreferences.tracerProperty());
@@ -1175,13 +1167,11 @@ public final class FiberAnalysisDialog {
         tracerRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(tracerCombo, Priority.ALWAYS);
         t2.add(tracerRow, 0, r2++, 2, 1);
-        fireNote = new Label("FIRE is not installed on the fiber server, so the FIRE tracer and "
-                + "parameter tuning are not shown and the FIRE settings below have no effect. "
+        fireNote = new Label("FIRE is not installed on the fiber server, so the FIRE tracer, its "
+                + "settings and parameter tuning are not shown. "
                 + "Flow and Centerline work as usual.");
         fireNote.setWrapText(true);
         fireNote.setStyle("-fx-font-size: 12; -fx-text-fill: -fx-accent;");
-        fireNote.setVisible(false);
-        fireNote.setManaged(false);
         t2.add(fireNote, 0, r2++, 2, 1);
         javafx.scene.control.Label flowParLbl = unitLbl("Parallel fiber distance (%s)");
         t2.addRow(r2++, flowParLbl, flowParallelSpinner);
@@ -1191,25 +1181,6 @@ public final class FiberAnalysisDialog {
         whitePointFeedback.setWrapText(true);
         whitePointFeedback.setStyle("-fx-font-size: 12;");
         t2.add(whitePointFeedback, 1, r2++);
-        Runnable syncFlowPar = () -> {
-            boolean on = TRACER_FLOW.equals(tracerCombo.getValue());
-            flowParallelSpinner.setDisable(!on);
-            flowParLbl.setDisable(!on);
-            boolean white = usesWhitePoint();
-            for (javafx.scene.Node n : List.of(whitePointLbl, whitePointSpinner, whitePointFeedback)) {
-                n.setVisible(white);
-                n.setManaged(white);
-            }
-        };
-        Runnable whitePointUseChanged = () -> {
-            syncFlowPar.run();
-            updateThresholdFeedback();
-            redrawMask();
-            refreshBackground();
-        };
-        tracerCombo.valueProperty().addListener((o, a2, b2) -> whitePointUseChanged.run());
-        ridgeCheck.selectedProperty().addListener((o, a2, b2) -> whitePointUseChanged.run());
-        syncFlowPar.run();
         // Detection presets: one pick sets several tracing knobs at once (a tuned starting point the
         // user then refines). "Custom" is the leave-as-is state; editing any preset-controlled knob
         // returns the box to "Custom". Named user-saved presets can slot into this list later.
@@ -1246,7 +1217,6 @@ public final class FiberAnalysisDialog {
         t2.addRow(r2++, lbl("Max link angle (deg, higher = links sharper turns)"), linkAngleSpinner);
         t2.add(linkAngleNote, 0, r2++, 2, 1);
         t2.addRow(r2++, unitLbl("Min fiber length (%s)"), minLenSpinner);
-        t2.addRow(r2++, lbl("Fiber mode"), fiberModeBox);
         t2.add(sep(), 0, r2++, 2, 1);
         t2.add(tacsCheck, 0, r2++, 2, 1);
         t2.addRow(r2++, lbl("Boundary annotation"), boundaryBox);
@@ -1287,7 +1257,7 @@ public final class FiberAnalysisDialog {
         // across the full width instead of leaving a tall empty gap beside the preview.
         mirrorTooltipsToLabels(adv);
         javafx.scene.control.TitledPane advPane =
-                new javafx.scene.control.TitledPane("Advanced FIRE settings (rarely needed)", adv);
+                new javafx.scene.control.TitledPane("Advanced settings (rarely needed)", adv);
         advPane.setExpanded(false);
         advPane.setMaxWidth(Double.MAX_VALUE);
 
@@ -1379,16 +1349,16 @@ public final class FiberAnalysisDialog {
                 edgeTrimSpinner, flowCohSpinner}) {
             ctl.setMaxWidth(Double.MAX_VALUE);
         }
-        rawModeCheck = new CheckBox("Raw FIRE — bypass all cleanup/guards");
+        rawModeCheck = new CheckBox("Raw mode — bypass all cleanup/guards");
         rawModeCheck.setWrapText(true);
-        rawModeCheck.setTooltip(ttip("Run FIRE / tme-quant EXACTLY as a plain Python run would, with none "
+        rawModeCheck.setTooltip(ttip("Show what the tracer itself returns. For FIRE: run tme-quant EXACTLY as a plain Python run would, with none "
                 + "of this extension's own guards, retries or cleanup: no density guard, no seed-count "
                 + "guard, no dense-tile retry, no ridge pre-filter, no bridge-split, no tile-seam trim, no "
                 + "cross-bar removal. Only tme-quant's own steps stay (min length, max width) plus the "
                 + "transport basics (16-bit prescale, square-padding for the FIRE stride bug). If a tile "
                 + "crashes or times out it simply yields NO fibers for that tile (no retry, nothing "
                 + "changed). Use this to reproduce/validate what a specific tile does in raw FIRE. The "
-                + "settings below have NO effect while this is on."));
+                + "settings that have no effect while this is on are hidden."));
         int sr = 0;
         srv.add(rawModeCheck, 0, sr++, 2, 1);
         srv.addRow(sr++, new Label("Density guard cap (% fg)"), densityCapSpinner);
@@ -1406,21 +1376,6 @@ public final class FiberAnalysisDialog {
         srv.add(flowFilterCheck, 0, sr++, 2, 1);
         srv.addRow(sr++, new Label("Flow filter coherence gate"), flowCohSpinner);
         mirrorTooltipsToLabels(srv);
-        // The guard/cleanup spinners do nothing in Raw mode -- grey them out so that is obvious.
-        Runnable syncRawMode = () -> {
-            boolean raw = rawModeCheck.isSelected();
-            for (var ctl : new javafx.scene.control.Control[] {densityCapSpinner, seedCapSpinner,
-                    webCapSpinner, splitJumpMultSpinner, splitGapFracSpinner, edgeTrimSpinner,
-                    flowFilterCheck, flowCohSpinner}) {
-                ctl.setDisable(raw);
-            }
-            // Tile timeout still applies (it is the crash-containment that yields an empty tile).
-            if (ridgeCheck != null) {
-                ridgeCheck.setDisable(raw); // ridge pre-filter is skipped in raw mode
-            }
-        };
-        rawModeCheck.selectedProperty().addListener((o, ov, nv) -> syncRawMode.run());
-        syncRawMode.run();
         javafx.scene.control.TitledPane serverPane =
                 new javafx.scene.control.TitledPane("Advanced server settings (guards & cleanup)", srv);
         serverPane.setExpanded(false);
@@ -1641,6 +1596,40 @@ public final class FiberAnalysisDialog {
                 exclusionSection);
         tp0.setCollapsible(true);
         tp0.setExpanded(false);
+
+        ApplicableRows rows1 = new ApplicableRows(t1);
+        rows1.showWhen(() -> use().fire(), smoothingSpinner);
+        rows1.showWhen(twoPassCheck::isSelected, secondThresholdSpinner);
+        ApplicableRows rows2 = new ApplicableRows(t2);
+        rows2.showWhen(() -> fireMissing, fireNote);
+        rows2.showWhen(() -> use().flow(), flowParallelSpinner);
+        rows2.showWhen(() -> use().whitePoint(), whitePointSpinner, whitePointFeedback);
+        rows2.showWhen(() -> use().fire(), presetCombo, presetWarn, seedSpacingSpinner, seedSensSpinner,
+                xlinkBoxSpinner, bendAngleSpinner, angleExtendSpinner, linkAngleSpinner, linkAngleNote);
+        rows2.showWhen(tacsCheck::isSelected, boundaryBox, tacsZoneSpinner);
+        ApplicableRows rowsAdv = new ApplicableRows(adv);
+        rowsAdv.showWhen(() -> use().fire(), distSmoothSpinner, linkDistSpinner, dxlinkSpinner, dirDecaySpinner,
+                fiberDirVerticesSpinner, fireFlenAnalysedPxSpinner, maxSpaceAnalysedPxSpinner, angIntervalSpinner,
+                lambdaSpinner, dangLenAnalysedPxSpinner);
+        rowsAdv.showWhen(() -> use().cleanup(), ridgeCheck);
+        ApplicableRows rowsSrv = new ApplicableRows(srv);
+        rowsSrv.showWhen(() -> use().fire(), fireTimeoutSpinner);
+        rowsSrv.showWhen(() -> use().fireGuards(), densityCapSpinner, seedCapSpinner, webCapSpinner,
+                splitJumpMultSpinner);
+        rowsSrv.showWhen(() -> use().parallelTiles(), parallelTilesSpinner);
+        rowsSrv.showWhen(() -> use().jumpCutGap(), splitGapFracSpinner);
+        rowsSrv.showWhen(() -> use().cleanup(), antiFlowCheck, edgeTrimSpinner, flowFilterCheck);
+        rowsSrv.showWhen(() -> use().cleanup() && flowFilterCheck.isSelected(), flowCohSpinner);
+        settingRows.clear();
+        settingRows.addAll(List.of(rows1, rows2, rowsAdv, rowsSrv));
+        updateApplicableRows();
+        tracerCombo.valueProperty().addListener((o, a, b) -> applicabilityChanged());
+        for (CheckBox c : List.of(ridgeCheck, rawModeCheck)) {
+            c.selectedProperty().addListener((o, a, b) -> applicabilityChanged());
+        }
+        for (CheckBox c : List.of(twoPassCheck, tacsCheck, flowFilterCheck)) {
+            c.selectedProperty().addListener((o, a, b) -> updateApplicableRows());
+        }
 
         // Order follows the task flow: exclude → threshold → detect → (advanced) → tune → commit.
         // advPane is full-width here (not nested in stage ②) so expanding it grows the dialog
@@ -1922,10 +1911,6 @@ public final class FiberAnalysisDialog {
         return Math.max(0, channelBox.getSelectionModel().getSelectedIndex());
     }
 
-    private int fiberMode() {
-        return fiberModeBox.getSelectionModel().getSelectedIndex() == 1 ? 1 : 2;
-    }
-
     // ---- persistent preferences: remember image-independent field values ----
     private void wirePreferences() {
         rememberD(downsampleSpinner, FiberSocketPreferences.downsampleProperty());
@@ -1954,9 +1939,6 @@ public final class FiberAnalysisDialog {
         rememberPerUnit(tacsZoneSpinner, FiberSocketPreferences.tacsZoneProperty());
         rememberChoice(previewScopeBox, FiberSocketPreferences.previewScopeProperty());
         rememberText(extraParamsArea, FiberSocketPreferences.extraParamsProperty());
-        // fiberMode pref stores the FIRE mode (1/2), not the box index (0=Merged,1=Segments).
-        fiberModeBox.getSelectionModel().selectedIndexProperty().addListener(
-                (o, ov, nv) -> FiberSocketPreferences.fiberModeProperty().set(nv.intValue() == 1 ? 1 : 2));
         // detectionsCheck deliberately NOT remembered — see its construction.
         rememberCheck(clearExistingCheck, FiberSocketPreferences.clearExistingProperty());
         rememberCheck(maskToObjectCheck, FiberSocketPreferences.maskToObjectProperty());
@@ -2159,8 +2141,7 @@ public final class FiberAnalysisDialog {
             java.util.Arrays.sort(sorted);
             statMinNative = sorted[0];
             statMaxNative = sorted[sorted.length - 1];
-            logger.info("Fiber Tracing stats: channel={} min={} max={} (fixed range 0-{})",
-                    channel, statMinNative, statMaxNative, whitePointNative());
+            logger.info("Fiber Tracing stats: channel={} min={} max={}", channel, statMinNative, statMaxNative);
         } catch (Exception e) {
             logger.warn("Could not compute channel stats", e);
         }
@@ -2406,10 +2387,8 @@ public final class FiberAnalysisDialog {
                         tracerCombo.setValue(TRACER_FLOW);
                     }
                     tracerCombo.getItems().remove(TRACER_FIRE);
-                    fireNote.setVisible(true);
-                    fireNote.setManaged(true);
-                    tunePane.setVisible(false);
-                    tunePane.setManaged(false);
+                    fireMissing = true;
+                    updateApplicableRows();
                 }
                 if (noTacs) {
                     tacsCheck.setSelected(false);
@@ -2629,7 +2608,6 @@ public final class FiberAnalysisDialog {
         p.addProperty("angleExtend", angleExtendSpinner.getValue());
         p.addProperty("linkAngle", linkAngleSpinner.getValue());
         p.addProperty("minLen", minLenSpinner.getValue());
-        p.addProperty("fiberMode", fiberModeBox.getSelectionModel().getSelectedIndex());
         p.addProperty("tacs", tacsCheck.isSelected());
         p.addProperty("tacsZone", tacsZoneSpinner.getValue());
         p.addProperty("distSmooth", distSmoothSpinner.getValue());
@@ -2782,9 +2760,6 @@ public final class FiberAnalysisDialog {
         setIfD(p, "angleExtend", angleExtendSpinner);
         setIfD(p, "linkAngle", linkAngleSpinner);
         setIfD(p, "minLen", minLenSpinner);
-        if (p.has("fiberMode")) {
-            selectIdx(fiberModeBox, p.get("fiberMode").getAsInt());
-        }
         if (p.has("tacs")) {
             tacsCheck.setSelected(p.get("tacs").getAsBoolean());
         }
@@ -2923,10 +2898,33 @@ public final class FiberAnalysisDialog {
         return ov != null ? ov : thresholdSpinner.getValue();
     }
 
-    /** Whether the White point setting has an effect with the current tracer and ridge setting. */
-    private boolean usesWhitePoint() {
+    /** Which settings have an effect with the current choices. */
+    private SettingUse use() {
         String tracer = tracerCombo != null ? tracerCombo.getValue() : FiberSocketPreferences.tracerProperty().get();
-        return FiberParams.usesWhitePoint(FiberParams.tracerKey(tracer), ridgeOn());
+        return new SettingUse(FiberParams.tracerKey(tracer), ridgeOn(),
+                rawModeCheck != null && rawModeCheck.isSelected());
+    }
+
+    /** The smoothing the tracer applies, in analysis pixels; also what the threshold previews show. */
+    private double smoothingInUse() {
+        return use().smoothing(smoothingSpinner.getValue());
+    }
+
+    /** Shows the settings that have an effect with the current choices, and hides the others. */
+    private void updateApplicableRows() {
+        for (ApplicableRows rows : settingRows) {
+            rows.update();
+        }
+        tunePane.setVisible(use().fire());
+        tunePane.setManaged(use().fire());
+    }
+
+    /** After a choice that decides which settings apply: the rows, and the previews they change. */
+    private void applicabilityChanged() {
+        updateApplicableRows();
+        updateThresholdFeedback();
+        redrawMask();
+        refreshBackground();
     }
 
     /**
@@ -2937,7 +2935,7 @@ public final class FiberAnalysisDialog {
     private double whitePointNative() {
         double setting = whitePointSpinner != null && whitePointSpinner.getValue() != null
                 ? whitePointSpinner.getValue() : FiberSocketPreferences.whitePointProperty().get();
-        return FiberParams.fixedWhitePoint(currentThresholdNative(), usesWhitePoint() ? setting : 0);
+        return FiberParams.fixedWhitePoint(currentThresholdNative(), use().whitePoint() ? setting : 0);
     }
 
     /** Pull the "overrides" object out of a built meta JSON, for logging what FIRE receives. */
@@ -2957,7 +2955,7 @@ public final class FiberAnalysisDialog {
         JsonObject overrides = new JsonObject();
         overrides.addProperty("LL1", ll1AnalysedPx);
         overrides.addProperty("thresh_LMPdist", seedSpacingAnalysedPx(downsample));
-        overrides.addProperty("sigma_im", smoothingSpinner.getValue());
+        overrides.addProperty("sigma_im", smoothingInUse());
         overrides.addProperty("sigma_d", distSmoothSpinner.getValue());
         overrides.addProperty("thresh_LMP", seedSensSpinner.getValue());
         overrides.addProperty("s_xlinkbox", xlinkBoxAnalysedPx(downsample));
@@ -2994,7 +2992,7 @@ public final class FiberAnalysisDialog {
 
         JsonObject meta = new JsonObject();
         meta.add("region", region);
-        meta.addProperty("fiber_mode", fiberMode());
+        meta.addProperty("fiber_mode", FiberSocketPreferences.getFiberMode() == 1 ? 1 : 2);
         meta.addProperty("use_ct_reconstruction", false);
         meta.addProperty("has_mask", hasMask);
         meta.addProperty("distance_threshold", tacsZoneAnalysedPx);
@@ -3146,7 +3144,7 @@ public final class FiberAnalysisDialog {
         if (twoPassCheck != null && twoPassCheck.isSelected() && secondThresholdSpinner != null) {
             b.append(" thr2_native=").append(trimNum(secondThresholdSpinner.getValue()));
         }
-        b.append(" sigma_im=").append(trimNum(smoothingSpinner.getValue()));
+        b.append(" sigma_im=").append(trimNum(smoothingInUse()));
         return b.toString();
     }
 
@@ -5966,7 +5964,7 @@ public final class FiberAnalysisDialog {
                         NativeTile tg = NativeTile.of(treg, channel);
                         javax.imageio.ImageIO.write(tg.toDisplay(whitePointNative()), "png",
                                 outDir.resolve("00_gray_client.png").toFile());
-                        BufferedImage mk = buildTileMaskArgb(tg, smoothingSpinner.getValue(),
+                        BufferedImage mk = buildTileMaskArgb(tg, smoothingInUse(),
                                 currentThresholdNative());
                         if (mk != null) {
                             javax.imageio.ImageIO.write(mk, "png",
@@ -6135,7 +6133,7 @@ public final class FiberAnalysisDialog {
                 String.valueOf(ridgeCheck != null && ridgeCheck.isSelected()),
                 String.valueOf(minLenSpinner.getValue()),
                 String.valueOf(seedSpacingSpinner.getValue()),
-                String.valueOf(fiberMode()),
+                String.valueOf(FiberSocketPreferences.getFiberMode()),
                 String.valueOf(tacsCheck.isSelected()),
                 String.valueOf(boundaryBox.getSelectionModel().getSelectedIndex()),
                 String.valueOf(tacsZoneSpinner.getValue()),
@@ -6542,7 +6540,7 @@ public final class FiberAnalysisDialog {
         // Rebuild the overlay only when the tile, threshold, or smoothing changed (the per-pixel
         // build is costly at a few MP, and redrawMask runs on every zoom/pan).
         double thr = currentThresholdNative();
-        double sig = smoothingSpinner.getValue();
+        double sig = smoothingInUse();
         if (pickedTileOverlay == null || pickedTileOverlayThrNative != thr || pickedTileOverlaySigmaAnalysedPx != sig) {
             // the tile is AT the selected ds
             pickedTileOverlay = buildOverlayFor(pickedTile, 1.0);
@@ -6921,7 +6919,7 @@ public final class FiberAnalysisDialog {
         }
         int w = tile.width();
         int h = tile.height();
-        boolean[] above = tile.above(currentThresholdNative(), smoothingSpinner.getValue() * ratio);
+        boolean[] above = tile.above(currentThresholdNative(), smoothingInUse() * ratio);
         javafx.scene.image.WritableImage img = new javafx.scene.image.WritableImage(w, h);
         javafx.scene.image.PixelWriter pw = img.getPixelWriter();
         for (int y = 0; y < h; y++) {
@@ -7391,7 +7389,7 @@ public final class FiberAnalysisDialog {
         final int ryL = ry;
         // Snapshot the mask inputs so the worker thread can build the SAME red threshold mask the
         // ① preview shows (blur by sigma, red where above the threshold), read at the selected downsample.
-        final double smoothingSigmaAnalysedPx = smoothingSpinner.getValue();
+        final double smoothingSigmaAnalysedPx = smoothingInUse();
         // The threshold-only viewer (stage ①) previews the 2ND-PASS threshold when two-pass is on
         // (the always-on ① mask already shows pass 1); the with-fibres viewer stays on the main one.
         final boolean showSecondThreshold =

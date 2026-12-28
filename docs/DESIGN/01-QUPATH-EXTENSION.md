@@ -35,14 +35,13 @@ Entry: `show(qupath, tacsDefault)` validates the image/selection, then calls
 
 - **① Thresholding** (`TitledPane`, collapsible) — "what the tracer sees". Objective preset, Collagen
   channel, Downsample, **Smoothing (sigma_im)**, **Background threshold** (native units) + live
-  "% above" readout. Right: the **live red mask** canvas (no server call — pure client render).
+  "% above" readout. Right: the **live violet mask** canvas (no server call — pure client render).
   Every control here re-renders the mask instantly.
-- **② Fiber detection** (`TitledPane`) — Tracer, Parallel fiber distance, **White point** (only while
-  `FiberParams.usesWhitePoint`: Flow, or ridge enhancement; otherwise the automatic value is sent), Seed spacing, Seed sensitivity, Cross-link box, Max bend,
-  Angle-extend, Max link angle, Min fiber length, Fiber mode, TACS block. Right: the **fiber
+- **② Fiber detection** (`TitledPane`) — Tracer, then the tracer's own settings (Flow: Parallel fiber
+  distance, White point; FIRE: Detection preset, seeds, links and bends), Min fiber length, TACS block. Right: the **fiber
   preview** canvas (synced scroll/zoom with the mask), tile label, and the **Preview action bar**
   (scope box "One tile (fast)" / "Whole region" + Preview + Export tile). Status label below.
-- **Advanced FIRE settings** (`TitledPane`, collapsed, **full-width** below ②) — Distance
+- **Advanced settings** (`TitledPane`, collapsed, **full-width** below ②) — Distance
   smoothing, Link distance, Max fiber width, Nucleation, Direction decay, **Direction window
   (s_fiberdir)**, **FIRE min length (thresh_flen)**, **Interp. spacing (s_maxspace)**, Angle
   interval, Beam regularization, **Dangling prune (thresh_dang_L)**, and the **Extra params (JSON)**
@@ -52,9 +51,16 @@ Entry: `show(qupath, tacsDefault)` validates the image/selection, then calls
   Disjoint pieces; buttons **Calibrate from traced lines**, **Suggest parameters…**, **Tune across
   project…**; a local result echo.
 - **Output options** (bordered group) — create-detections, clear-existing, whole-image; grouped
-  with the commit `ButtonBar` (Pin-on-top, **Add to image**, Close).
+  with the commit `ButtonBar` (Pin-on-top, **Apply to chosen area**, Close).
 - **Docs bar** — README/settings links + **Save settings… / Load settings…** (full config to JSON).
 - **Project-wide row** — **Run across project…** and **Reload data**.
+
+**Which settings show.** `SettingUse` (tracer, ridge, raw mode) says which settings have an effect, and
+is also what the request to the server and the previews ask, so a hidden setting cannot act.
+`ApplicableRows` hides the rows of a form whose rule is false and closes the gaps. To add a setting:
+add its row, then a `showWhen` rule in `buildAndShow()`, then its label to `TRACER_SETTINGS` in
+`tools/qupath-regress/regress.py`. Hidden controls keep their values, so saved settings and presets
+need no special case.
 
 ### 2b. Threading model
 

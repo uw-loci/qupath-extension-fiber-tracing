@@ -165,16 +165,15 @@ returned, geometry within region bounds, overlay traces the collagen fibers.
 3. Start the Python server (above).
 4. In QuPath: open an image, draw + select a region, then **Extensions ▸ Fiber Tracing ▸ Trace Fibers…**. This opens an **interactive
    dialog**: choose the collagen **channel** (multi-channel images), tune
-   **downsample / intensity threshold / min length / seed spacing / fiber mode**,
-   click **Preview** to see fibers drawn over the region, then **Add to image**.
+   **downsample / intensity threshold / min length**, choose the **tracer** and its settings,
+   click **Preview** to see fibers drawn over the region, then **Apply to chosen area**.
    - **Trace Fibers + TACS (boundary = selection)…** — same dialog with TACS
      on; fibers are coloured by TACS relative to the selected boundary
      (red = TACS-3 / perpendicular, green = TACS-2 / parallel, blue = TACS-1),
      with angle-to-boundary and distance stored as measurements.
    - **Ping fiber server** checks connectivity.
    - Persistent preferences: `fibertracing.host`, `fibertracing.port`,
-     `fibertracing.collagenChannel`, `fibertracing.createDetections`,
-     `fibertracing.fiberMode`.
+     `fibertracing.collagenChannel`, `fibertracing.createDetections`.
 
    The dialog reads **one chosen channel** via raw raster samples, so it handles
    multi-channel / fluorescence / non-RGB images (which previously crashed PNG

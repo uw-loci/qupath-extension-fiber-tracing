@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 Update the extension jar and the server files together, and restart the fiber server. The new
 extension stops with a message if the server is older. The new server still accepts the older
@@ -40,6 +40,15 @@ curvature, kinks and crimp came from only one of the pieces.
 **The minimum length is applied after the tiles are joined.** Before, each tile dropped its short
 pieces first, also those that continue in the next tile. It matters when the minimum length is near
 or above 96 pixels.
+
+**The Trace Fibers window shows only the settings that have an effect.** Each tracer shows its own
+settings: Centerline needs one in Fiber detection, Flow three. FIRE's settings, its limits on dense
+tiles and parameter tuning show only with FIRE. Settings that belong to a checkbox show when it is
+ticked. Hidden settings keep their values and change nothing.
+- **Smoothing** is a FIRE setting. The preview mask used to be smoothed for Flow and Centerline too,
+  although they trace the unsmoothed image. Now the mask shows what they trace.
+- **Fiber mode** is gone. It never had an effect.
+- "Raw FIRE" is now **Raw mode**, because it works with every tracer.
 
 **The Trace Fibers window is easier to read.** Labels and tracer names are no longer cut off, small
 notes are larger, the white point in use is shown below its box, and texts that said FIRE for every

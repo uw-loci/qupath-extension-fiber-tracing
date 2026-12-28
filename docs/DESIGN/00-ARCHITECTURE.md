@@ -83,13 +83,13 @@ guarantee it *traces*. That gap is what the **self-test** (`04`) exists to close
 ### 4a. Preview one tile ("Preview fibers", One tile fast)
 1. User selects an annotation → dialog reads its bounding box as the region.
 2. `computeStats()` samples the region for the threshold control's range and the "% above" readout.
-3. User sets **Background threshold** by eye against the live red mask (stage ①).
+3. User sets **Background threshold** by eye against the live violet mask (stage ①).
 4. Preview: extension picks one tile, reads its pixels at the analysis downsample,
    and sends `ANALYZE_` with the unconverted values (`NativeTile`) and a meta carrying the
    threshold, the white point and all FIRE params (see `03`).
 5. Server runs CT-FIRE on that tile, returns fibers; extension draws them over the preview canvas.
 
-### 4b. Commit ("Add to image")
+### 4b. Commit ("Apply to chosen area")
 Same as preview but **all** tiles (`analyzeFull`) → stitch/dedup/TACS via `POSTPROC` →
 `FiberObjectBuilder` writes `Fiber` / `TACS-2/3` objects into the image hierarchy.
 

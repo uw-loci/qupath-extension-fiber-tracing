@@ -49,7 +49,6 @@ they are one of the top-level keys above (then inert, except `LL1`).
 | Background threshold | `thresh_im2` | 5 *(GUI default = 80th pct)* | Intensity cutoff (native units → 0–255). Pixels at/below = background. |
 | Min fiber length | `LL1` *(server filter)* | 30 | Drops fibers shorter than this (µm or px). |
 | Seed spacing | `thresh_LMPdist` | 2 *(GUI default 8)* | Min distance between fiber start-points. |
-| Fiber mode | `fiber_mode` *(pipeline arg)* | 2 | Merged fibers (2) vs raw segments (1). |
 | Smoothing | `sigma_im` | 0 | Gaussian blur before tracing. |
 | Distance smoothing | `sigma_d` | 0.3 | Smooths the internal distance map before seeding (noise/faint companion to Smoothing). |
 | Seed sensitivity | `thresh_LMP` | 0.2 | How easily a spot becomes a seed (lower → more). |

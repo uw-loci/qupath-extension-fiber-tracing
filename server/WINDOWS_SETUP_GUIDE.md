@@ -302,7 +302,7 @@ With the server window still running:
 2. Check the connection: **Extensions ▸ Fiber Tracing ▸ Ping fiber server**.
    - A small notification should say `backend = real`. If it says it can't reach
      the server, the server window isn't running (redo Part 4).
-3. Draw a **rectangle** (or any annotation) over the area to analyse, and click it
+3. Draw a **rectangle** (or any annotation) over the area to analyze, and click it
    so it's **selected** (highlighted).
 4. **Extensions ▸ Fiber Tracing ▸ Trace Fibers…** — this opens
    the **analysis dialog** where you tune settings and preview before committing:
@@ -311,18 +311,18 @@ With the server window still running:
    |---|---|
    | **Collagen channel** | For multi-channel/fluorescence images, pick the channel that holds the fiber signal. (Only one channel is sent to the engine.) |
    | **Downsample** | Resolution reduction. **Large regions: use 2-8** — the engine's defaults are tuned for ~500 px images, so full-res whole-slide regions give junk. Higher = faster + coarser. |
-   | **Background threshold (%)** | Background cutoff as a percent of the brightness range (works for 8/16/32-bit alike). Raise it if you get noise fibers in dark areas. |
+   | **Background threshold** | Background cutoff in the image's own brightness values. The violet mask shows what is above it. Raise it if you get noise fibers in dark areas. |
+   | **Tracer** | How fibers are found. The window shows only the settings the chosen tracer uses. |
    | **Min fiber length** | Drops short specks. In **µm** if the image is calibrated, else px. |
-   | **Seed spacing** | Raise to reduce fiber count / memory on big regions. |
-   | **Fiber mode** | Merged fibers vs. raw segments. |
-   | **Classify TACS** + **Boundary annotation** | Tick to colour fibers by TACS; pick the tumour outline (an annotation inside the region) as the boundary. |
-   | **Advanced FIRE settings** (expandable) | Smoothing (denoise), seed sensitivity, gap-link distance, max fiber width. |
+   | **Seed spacing** (FIRE) | Raise to reduce fiber count / memory on big regions. |
+   | **Classify TACS** + **Boundary annotation** | Tick to color fibers by TACS; pick the tumor outline (an annotation inside the region) as the boundary. |
+   | **Advanced settings** (expandable) | Max fiber width, and for FIRE the link distance and other tracing details. |
 
-5. Click **Preview**. The region appears with the detected fibers drawn over it,
+5. Click **Preview fibers**. The region appears with the detected fibers drawn over it,
    and the status line shows the fiber count. **Adjust the settings and Preview
    again** until the fibers trace the real collagen well.
-6. Click **Add to image** to commit those fibers to QuPath as annotations (or tick
-   *Create detections* first). **Close** discards the preview.
+6. Click **Apply to chosen area** to add the fibers to QuPath as detections (or untick
+   *Create detections* first, for annotations). **Close** discards the preview.
 
 > **Why a preview?** The engine's defaults suit small images; on a big or
 > multi-channel region the first try often looks wrong. Preview lets you find the

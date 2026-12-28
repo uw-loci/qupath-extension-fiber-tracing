@@ -276,12 +276,7 @@ public final class FiberParams {
      * @return the white point, see {@link #fixedWhitePoint}
      */
     static double whitePointFor(String tracerKey, boolean ridge, double thresholdNative, double whitePointSetting) {
-        return fixedWhitePoint(thresholdNative, usesWhitePoint(tracerKey, ridge) ? whitePointSetting : 0);
-    }
-
-    /** Whether the White point setting has an effect with this tracer. */
-    static boolean usesWhitePoint(String tracerKey, boolean ridge) {
-        return ridge || "flow".equals(tracerKey);
+        return fixedWhitePoint(thresholdNative, new SettingUse(tracerKey, ridge, false).whitePoint() ? whitePointSetting : 0);
     }
 
     /**

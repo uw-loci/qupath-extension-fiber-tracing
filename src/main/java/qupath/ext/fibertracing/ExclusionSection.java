@@ -226,7 +226,8 @@ public final class ExclusionSection extends VBox {
         restorePrefs();
 
         getChildren().addAll(enableCheck, g);
-        g.disableProperty().bind(enableCheck.selectedProperty().not());
+        g.visibleProperty().bind(enableCheck.selectedProperty());
+        g.managedProperty().bind(g.visibleProperty());
 
         // Only one source's controls are live at a time, so it is obvious which one will be used.
         objectTypeBox.disableProperty().bind(srcHierarchy.selectedProperty().not());

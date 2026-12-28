@@ -10,7 +10,7 @@ plugins {
 qupathExtension {
     name = "qupath-extension-fiber-tracing"
     group = "io.github.uw-loci"
-    version = "0.4.0-SNAPSHOT"
+    version = "0.4.0"
     description = "Fiber Tracing: traces collagen fibers in QuPath image regions with a choice of tracers (FIRE via tme-quant, Flow, Centerline) run by a local Python server, and adds them as objects (tiling, seam-stitching, TACS)."
     automaticModule = "io.github.uw.loci.extension.fibertracing"
 }
@@ -48,6 +48,12 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+// JavaFX, which QuPath provides, is only on the main compile classpath.
+sourceSets.test {
+    compileClasspath += configurations.compileClasspath.get()
+    runtimeClasspath += configurations.compileClasspath.get()
 }
 
 // Only the -all.jar is installed or released. The plain jar held the same classes and,

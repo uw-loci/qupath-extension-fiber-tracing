@@ -236,7 +236,7 @@ def apply_dialog(q, timeout=1800):
 # Every scenario starts from these, because the dialog persists its settings: without them a
 # scenario inherits whatever the previous one left (a recorded baseline once ran entirely at the
 # large scenario's threshold of 3500). Threshold 6682 is this image's default.
-BASE = [("set", "Downsample", 1), ("set", "Parallel tiles", 1),
+BASE = [("set", "Downsample", 1),
         ("set", "Background threshold", 6682), ("set", "Min fiber length (um)", 15),
         ("set", "Two-pass (second threshold)", "false"),
         ("set", "Use whole image (ignore selection)", "false"),
@@ -244,14 +244,13 @@ BASE = [("set", "Downsample", 1), ("set", "Parallel tiles", 1),
         ("set", "Classify TACS relative to a boundary", "false"),
         ("set", "Create detections (not annotations)", "true"),
         ("set", "Remove existing Fiber/TACS objects in the region first", "true"),
-        # Also remembered, and set by the MH_FNA runs (Seed spacing 8, Anti-flow on), which moved
-        # the FIRE baselines from 119 to 118 fibers until they were reset here too.
-        ("select", "Detection preset", "Custom"),
-        ("set", "Smoothing (sigma, px)", 0), ("set", "Seed spacing (um, lower = denser seeding)", 16),
+        # Also remembered: left on, it adds a score to every fiber.
         ("set", "Anti-flow check (adds a per-fiber score)", "false")]
-FIRE = [("select", "Tracer", "FIRE (seed & extend)")]
-FLOW = [("select", "Tracer", "Flow (orientation field)")]
-CENTERLINE = [("select", "Tracer", "Centerline (medial axis)")]
+# The dialog shows a tracer's own settings only while that tracer is chosen, so they follow it here.
+FIRE = [("select", "Tracer", "FIRE (seed & extend)"), ("select", "Detection preset", "Custom"),
+        ("set", "Smoothing (sigma, px)", 0), ("set", "Seed spacing (um, lower = denser seeding)", 16)]
+FLOW = [("select", "Tracer", "Flow (orientation field)"), ("set", "Parallel tiles", 1)]
+CENTERLINE = [("select", "Tracer", "Centerline (medial axis)"), ("set", "Parallel tiles", 1)]
 
 
 # ---- scenarios ------------------------------------------------------------------------------
@@ -293,7 +292,7 @@ def s_fire_parallel_requested(q):
     set_controls(q, BASE + FIRE)
     apply_dialog(q)
     serial = fingerprint(q)
-    set_controls(q, [("set", "Parallel tiles", 4)])
+    set_controls(q, FLOW + [("set", "Parallel tiles", 4)] + FIRE)
     lines = apply_dialog(q)
     par = fingerprint(q)
     fails = []
@@ -755,16 +754,6 @@ fx {{ qupath.setProject(p); qupath.openImageEntry(p.getImageList()[0]) }}; retur
     return fp.get("true"), fails
 
 
-def white_point_shown(q):
-    """Whether the White point label and box are visible in the dialog."""
-    v, _ = q.groovy(f'''return fx {{
-    def root = window("{DIALOG}").scene.root
-    def label = root.lookupAll(".label").find {{ it.text == "White point" }}
-    label != null && label.visible && label.managed
-}}''')
-    return str(v).strip() == "true"
-
-
 def s_white_point_only_for_flow(q):
     """The White point shows only for Flow (or with ridge enhancement), and a value saved for Flow
     changes nothing in FIRE and Centerline: same fibers, and the automatic value in the readout."""
@@ -776,10 +765,10 @@ def s_white_point_only_for_flow(q):
             got = []
             for white in (0, 253916):  # 0 = 5 x the threshold of 6682
                 set_controls(q, BASE + FLOW + [("set", "White point", white)])
-                if not white_point_shown(q):
+                if not shown(q, "White point"):
                     fails.append("the White point is not shown for Flow")
                 set_controls(q, tracer)
-                if white_point_shown(q):
+                if shown(q, "White point"):
                     fails.append(f"{name}: the White point is shown")
                 apply_dialog(q)
                 got.append(strip_ids(fingerprint(q)))
@@ -788,11 +777,86 @@ def s_white_point_only_for_flow(q):
             if got[0] != got[1]:
                 fails.append(f"{name}: {diff(got[0], got[1])}")
         set_controls(q, [("set", "Ridge enhancement (experimental)", "true")])
-        if not white_point_shown(q):
+        if not shown(q, "White point"):
             fails.append("the White point is not shown with ridge enhancement")
         set_controls(q, [("set", "Ridge enhancement (experimental)", "false")])
     finally:
         set_controls(q, FLOW + [("set", "White point", 0)])
+    return fp, fails
+
+
+SHOWN = f'''return fx {{
+    def root = window("{DIALOG}").scene.root
+    def out = []
+    root.lookupAll("*").each {{ n ->
+        boolean row = n.getClass().simpleName in ["Label", "CheckBox"] && n.parent instanceof javafx.scene.layout.GridPane
+        if (!row && !(n instanceof javafx.scene.control.TitledPane)) return
+        for (def p = n; p != null; p = p.parent) if (!p.visible) return
+        out << n.text
+    }}
+    groovy.json.JsonOutput.toJson(out)
+}}'''
+
+# Beginning of the label -> the tracers whose fibers it changes. Measured by changing each setting in turn.
+TRACER_SETTINGS = {
+    "Smoothing": "fire", "Detection preset": "fire", "Seed spacing": "fire", "Seed sensitivity": "fire",
+    "Cross-link search box": "fire", "Max bend angle": "fire", "Angle-extend": "fire", "Max link angle": "fire",
+    "Distance smoothing": "fire", "Link distance": "fire", "Nucleation": "fire", "Direction decay": "fire",
+    "Beam regularization": "fire", "Density guard cap": "fire", "Seed-count cap": "fire",
+    "Connected-web cap": "fire", "Tile timeout": "fire", "Jump-cut length": "fire", "Parameter tuning": "fire",
+    "Parallel fiber distance": "flow", "White point": "flow", "Parallel tiles": "flow centerline",
+    "Jump-cut gap": "fire centerline", "Fiber mode": "",
+    "Min fiber length": "fire flow centerline", "Max fiber width": "fire flow centerline",
+    "Ridge enhancement": "fire flow centerline", "Tile-seam trim": "fire flow centerline",
+    "Flow filter": "fire flow centerline", "Anti-flow check": "fire flow centerline",
+    "Raw": "fire flow centerline", "Extra params": "fire flow centerline",
+}
+
+
+def shown(q, label):
+    """Whether a setting whose label begins with this text is visible."""
+    return any(t.startswith(label) for t in json.loads(q.groovy(SHOWN)[0]))
+
+
+def s_only_applicable_settings_show(q):
+    """Each tracer shows its own settings and no other; settings behind a checkbox follow it; and values
+    set for FIRE change nothing in Flow."""
+    reset_hierarchy(q, rects=[(4000, 2500, 1600, 1600)])
+    open_dialog(q)
+    fails, fp = [], {}
+    behind = [("Exclude regions from fiber tracing", "Region to exclude", True), ("Two-pass (second threshold)", "2nd-pass threshold", True),
+              ("Classify TACS relative to a boundary", "Boundary annotation", True),
+              ("Raw mode \u2014 bypass all cleanup/guards", "Tile-seam trim", False)]
+    try:
+        for name, tracer in (("fire", FIRE), ("flow", FLOW), ("centerline", CENTERLINE)):
+            set_controls(q, BASE + tracer)
+            texts = json.loads(q.groovy(SHOWN)[0])
+            fp[name] = sorted(texts)
+            for label, used_by in TRACER_SETTINGS.items():
+                there = any(t.startswith(label) for t in texts)
+                if there != (name in used_by.split()):
+                    fails.append(f"{name}: '{label}' is {'shown' if there else 'missing'}")
+        for box, label, when_ticked in behind:
+            for ticked in (True, False):
+                try:
+                    set_controls(q, [("set", box, str(ticked).lower())])
+                except Exception as ex:  # the control has another name in older builds
+                    fails.append(f"no '{box}': {str(ex)[:60]}")
+                    break
+                if shown(q, label) != (ticked == when_ticked):
+                    fails.append(f"'{label}' with '{box}' {'on' if ticked else 'off'}: wrong visibility")
+        got = []
+        for sigma, spacing in ((0, 16), (3, 40)):
+            set_controls(q, FIRE + [("set", "Smoothing (sigma, px)", sigma),
+                                    ("set", "Seed spacing (um, lower = denser seeding)", spacing)] + FLOW)
+            apply_dialog(q)
+            got.append(strip_ids(fingerprint(q)))
+            close_warnings(q)
+        fp["flow_fibers"] = got[0]
+        if got[0] != got[1]:
+            fails.append(f"hidden FIRE settings changed Flow: {diff(got[0], got[1])}")
+    finally:
+        set_controls(q, FIRE)
     return fp, fails
 
 
@@ -944,6 +1008,7 @@ SCENARIOS = {
     "dense_tiles_fail_unless_adaptive": s_dense_tiles_fail_unless_adaptive,
     "run_checks": s_run_checks,
     "white_point_only_for_flow": s_white_point_only_for_flow,
+    "only_applicable_settings_show": s_only_applicable_settings_show,
     "dialog_is_readable": s_dialog_is_readable,
     "straight_lines": s_straight_lines,
 }

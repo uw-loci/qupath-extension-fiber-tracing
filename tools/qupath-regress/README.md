@@ -38,15 +38,21 @@ and lists the files. The main-window PNG is several MB on a HiDPI screen; nothin
 | `dense_tiles_fail_unless_adaptive` | FIRE with a connected-web cap of 1000 px, so every tile is "too connected": with the preference off every tile fails, no fibers are added and the end-of-run warning appears; with it on the tiles trace | the web cap is set back to 200000 afterwards |
 | `run_checks` | Flow with a threshold recorded as set on another kind of image, so "Wrong kind of image" must fire: one warning window and one record in `runs.json` per run, neither when the master switch is off, the same fibers either way, and no window for a preview | uses the project `batch_two_images` makes |
 | `white_point_only_for_flow` | the White point shows only for Flow or with ridge enhancement; a value saved for Flow changes nothing in FIRE and Centerline | FIRE and Centerline at the default |
+| `only_applicable_settings_show` | each tracer shows its own settings and no other, settings behind a checkbox follow it, and values set for FIRE change nothing in Flow | the labels shown for each tracer, and Flow |
 | `dialog_is_readable` | the dialog opens at least 880 x 600, and with every section open no label, button or tracer name is cut off, for each tracer | default window size |
 | `straight_lines` | four clean straight lines at 30 degrees across six tiles: every tracer returns 95-105 % of the drawn length (more means it was traced twice at a tile border), all angles 28-32 | test image written to `<REGRESS_DIR>/debris/` |
 
-Every scenario first sets downsample, threshold, minimum length, Smoothing, Seed spacing, the
-Anti-flow check, the Detection preset, the tracer and the output checkboxes, and unticks exclusion
+Every scenario first sets downsample, threshold, minimum length, the
+Anti-flow check, the output checkboxes and the tracer with its own settings, and unticks exclusion
 regions, because the dialog persists its settings between runs. Settings left by other work once
 moved the FIRE baselines from 119 to 118 fibers. The FIRE fingerprints assume the server's
 isolated FIRE worker and its in-process path return the same fibers, which holds since 0.2.8
 (before, the worker's copy gave 119 where in-process gave 120).
+
+## Pictures for the docs
+
+`doc_images.py IMAGE` retakes the pictures of the Trace Fibers window in `docs/images`. Run it after a
+change to the window. Use an image that may be public; the current ones use tme-quant's `real1.tif`.
 
 ## Setup
 
