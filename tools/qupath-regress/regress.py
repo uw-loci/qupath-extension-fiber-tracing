@@ -696,6 +696,13 @@ def run_records(proj):
     return [r["checks"] for r in map(json.loads, open(path)) if "checks" in r] if os.path.exists(path) else []
 
 
+def preview_scope(q, scope):
+    """Choose what Preview fibers traces: "One tile (fast)" or "Whole region". QuPath remembers it."""
+    got = q.groovy('''return fx { def b = window("%s").scene.root.lookupAll(".choice-box").find { "%s" in it.items }
+    b.value = "%s"; b.value }''' % (DIALOG, scope, scope))
+    assert scope in str(got), got
+
+
 def s_run_checks(q):
     """Run checks: one warning per run, recorded, no popup for a preview, and never a change to the fibers."""
     proj = os.path.join(CONFIG["workdir"], "proj2")   # made by batch_two_images
@@ -736,6 +743,7 @@ fx {{ qupath.setProject(p); qupath.openImageEntry(p.getImageList()[0]) }}; retur
         if fp.get("true") != fp.get("false"):
             fails.append(f"the checks changed the fibers: {diff(fp.get('true'), fp.get('false'))}")
         master("true")
+        preview_scope(q, "One tile (fast)")
         q.call("qupath_click", text="Preview fibers  ▶", window=DIALOG)
         time.sleep(1)
         q.call("qupath_wait", text="fibers in 1 preview tile", window=DIALOG, timeout_s=300)

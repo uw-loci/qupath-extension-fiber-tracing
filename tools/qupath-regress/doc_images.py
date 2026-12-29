@@ -63,8 +63,7 @@ return 1''' % os.path.abspath(sys.argv[1]))
         grid = PANES + '.find { it.text.contains("Fiber detection") }.content.lookupAll(".label").find { it.text == "Tracer" }.parent.parent'
         shot(q, f"settings-{name}.png", grid)
     trim([f"settings-{t}.png" for t in ("fire", "flow", "centerline")])
-    q.groovy('''fx { window("%s").scene.root.lookupAll(".choice-box").find { "Whole region" in it.items*.toString()*.take(12) }?.with {
-    it.value = it.items.find { i -> i.startsWith("Whole region") } } }; return 1''' % R.DIALOG)
+    R.preview_scope(q, "Whole region")
     q.call("qupath_click", text="Preview fibers  \u25b6", window=R.DIALOG)
     time.sleep(15)
     q.groovy('''fx { window("%s").scene.root.lookupAll(".titled-pane").each {
@@ -89,6 +88,7 @@ return fx { try {
 } finally { v.overlayOptions.showAnnotations = true } }''' % os.path.join(OUT, "tile-mask-and-fibers.png"))[0])
     window = os.path.join(OUT, "trace-fibers-window.png")
     Image.open(window).convert("RGB").quantize(256, dither=0).save(window, optimize=True)
+    R.preview_scope(q, "One tile (fast)")
     R.close_dialogs(q)
 
 
