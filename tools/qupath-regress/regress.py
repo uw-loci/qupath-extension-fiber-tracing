@@ -839,7 +839,7 @@ def s_only_applicable_settings_show(q):
     try:
         for name, tracer in (("fire", FIRE), ("flow", FLOW), ("centerline", CENTERLINE)):
             set_controls(q, BASE + tracer)
-            texts = json.loads(q.groovy(SHOWN)[0])
+            texts = [t.replace("\r\n", "\n") for t in json.loads(q.groovy(SHOWN)[0])]
             fp[name] = sorted(texts)
             for label, used_by in TRACER_SETTINGS.items():
                 there = any(t.startswith(label) for t in texts)
