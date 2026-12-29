@@ -26,7 +26,7 @@ The window is organized from top to bottom:
 
 > **Units.** When your image has a pixel size (calibrated), every distance/length/width
 > field is in **microns (µm)** and is converted to analysis pixels at run time — so changing
-> the **Downsample** never changes the physical size you asked for. On an uncalibrated image
+> the **Downsample** or the objective never changes the physical size you asked for. On an uncalibrated image
 > the same fields are in **full-resolution pixels**, and their labels say `px`. Angles are
 > always in **degrees**. The exceptions are four advanced FIRE settings that use FIRE's own
 > units (see *Advanced settings*).
@@ -67,7 +67,6 @@ shows exactly which pixels the tracer will treat as collagen.
 
 | Setting | Tracers | Param | Default | What it does |
 |---|---|---|---|---|
-| **Objective preset** | all | - | Custom | Fills in Min fiber length, Seed spacing, Max fiber width and Link distance for an objective (10x to 63x). A starting point; check it with a preview. Needs an image with a pixel size. |
 | **Collagen channel** | all | *(QuPath-side)* | channel 0 | Which image channel holds the collagen signal (e.g. SHG, or a collagen stain). Only this channel is analyzed. |
 | **Downsample** | all | *(QuPath-side)* | auto (≈ longest side / 1200) | Resolution reduction before analysis. `1` = full resolution (small or high-magnification regions); `2-8` for large regions. Faster and coarser as it rises. |
 | **Tile size** | all | - | - | Read-only: the physical size of the largest tile at this downsample. |

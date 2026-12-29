@@ -156,4 +156,22 @@ class NativeTileTest {
                 () -> client.analyze(NativeTile.of(ushort(1, 2), 0), "{}", null));
         assertTrue(ex.getMessage().contains("Could not reach the fiber server"), ex.getMessage());
     }
+
+    @Test
+    void distancesInMicronsStayTheSameAndOnlyTheirPixelsFollowThePixelSize() {
+        FiberParams p = new FiberParams();
+        p.tracer = "fire";
+        p.minLengthUserUnit = 40;
+        p.seedSpacingUserUnit = 16;
+        p.linkDistanceUserUnit = 4;
+        p.maxWidthUserUnit = 40;
+        JsonObject at10x = JsonParser.parseString(p.buildDetectMeta(0, 0, 100, 100, 1, true, 1.0, null, null))
+                .getAsJsonObject().getAsJsonObject("overrides");
+        JsonObject at40x = JsonParser.parseString(p.buildDetectMeta(0, 0, 100, 100, 1, true, 0.25, null, null))
+                .getAsJsonObject().getAsJsonObject("overrides");
+        for (String key : new String[] {"LL1", "thresh_LMPdist", "thresh_linkd", "widMAX"}) {
+            assertEquals(4 * at10x.get(key).getAsDouble(), at40x.get(key).getAsDouble(), 1e-9, key);
+        }
+        assertEquals(40, at10x.get("LL1").getAsDouble());
+    }
 }

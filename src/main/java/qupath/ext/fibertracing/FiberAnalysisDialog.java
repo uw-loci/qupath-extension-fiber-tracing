@@ -986,25 +986,7 @@ public final class FiberAnalysisDialog {
         }) {
             ctl.setMaxWidth(Double.MAX_VALUE);
         }
-        // Objective/NA preset: a one-click set of magnification-appropriate STARTING values
-        // (derived from the image's pixel size). Selecting one fills in the size-dependent knobs.
-        ChoiceBox<String> objectivePresetBox = new ChoiceBox<>();
-        objectivePresetBox.getItems().addAll("Custom", "10× / NA 0.45", "20× / NA 0.75",
-                "40× / NA 0.95", "63× / NA 1.4 (oil)");
-        objectivePresetBox.getSelectionModel().select(0);
-        objectivePresetBox.setMaxWidth(Double.MAX_VALUE);
-        objectivePresetBox.setTooltip(ttip(
-                "Sets Min fiber length, Seed spacing, Max fiber width and Link distance to sensible "
-                + "starting points for the objective. Does NOT change Downsample (set that by eye "
-                + "with the ① mask). A STARTING point only — preview and refine. Needs a calibrated "
-                + "pixel size."));
-        objectivePresetBox.getSelectionModel().selectedIndexProperty().addListener((o, ov, nv) -> {
-            if (nv.intValue() >= 1) {
-                applyObjectivePreset(nv.intValue());
-            }
-        });
         int r1 = 0;
-        t1.addRow(r1++, lbl("Objective preset"), objectivePresetBox);
         t1.addRow(r1++, new Label("Collagen channel"), channelBox);
         t1.addRow(r1++, new Label("Downsample"), downsampleSpinner);
         t1.addRow(r1++, new Label("Tile size"), tileSizeLabel);
@@ -2553,40 +2535,6 @@ public final class FiberAnalysisDialog {
         } else {
             Platform.runLater(r);
         }
-    }
-
-    /**
-     * Apply a magnification/NA objective preset (idx 1..4). Fills only the size-dependent knobs
-     * that have NO live feedback (Min length, Seed spacing, Max width, Link distance) with sensible
-     * µm starting points. Downsample is deliberately NOT touched — it has a live mask preview and is
-     * set by eye, so a preset shouldn't override it. Starting point only — the user previews/refines.
-     */
-    private void applyObjectivePreset(int idx) {
-        if (!calibrated) {
-            Dialogs.showWarningNotification(TITLE,
-                    "Objective presets need a calibrated pixel size — set the image pixel size in "
-                    + "QuPath, or enter the detection settings manually.");
-            return;
-        }
-        // {minLenUm, seedUm, maxWidUm, linkUm} — finer fibers + tighter geometry at higher mag/NA.
-        double[][] table = {
-            {15, 2.0, 6.0, 5.0},   // 10× / NA 0.45
-            {10, 2.0, 4.0, 4.0},   // 20× / NA 0.75
-            {8,  1.5, 3.0, 3.0},   // 40× / NA 0.95
-            {6,  1.0, 2.5, 2.5},   // 63× / NA 1.4 (oil)
-        };
-        double[] v = table[idx - 1];
-        setSpinnerValue(minLenSpinner, round1(clampToSpinner(minLenSpinner, v[0])));
-        setSpinnerValue(seedSpacingSpinner, round1(clampToSpinner(seedSpacingSpinner, v[1])));
-        setSpinnerValue(maxWidthSpinner, round1(clampToSpinner(maxWidthSpinner, v[2])));
-        setSpinnerValue(linkDistSpinner, round1(clampToSpinner(linkDistSpinner, v[3])));
-        String mag = new String[] {"10×", "20×", "40×", "63×"}[idx - 1];
-        String msg = String.format(
-                "Applied %s preset: Min length %.0f, Seed spacing %.1f, Max width %.1f, Link %.1f %s. "
-                + "Downsample unchanged — set it by eye with the ① mask. Starting point — refine.",
-                mag, v[0], v[1], v[2], v[3], unitLabel());
-        logger.info("PRESET: {}", msg);
-        setBusy(false, msg);
     }
 
     /** Settings-file keys whose values are in the user unit (µm, or full-res px when uncalibrated). */

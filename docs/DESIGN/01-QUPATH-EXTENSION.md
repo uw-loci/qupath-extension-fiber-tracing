@@ -33,7 +33,7 @@ Entry: `show(qupath, tacsDefault)` validates the image/selection, then calls
 
 ### 2a. UI sections (task-flow order, top to bottom)
 
-- **① Thresholding** (`TitledPane`, collapsible) — "what the tracer sees". Objective preset, Collagen
+- **① Thresholding** (`TitledPane`, collapsible) — "what the tracer sees". Collagen
   channel, Downsample, **Smoothing (sigma_im)**, **Background threshold** (native units) + live
   "% above" readout. Right: the **live violet mask** canvas (no server call — pure client render).
   Every control here re-renders the mask instantly.

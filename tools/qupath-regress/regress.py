@@ -804,6 +804,7 @@ TRACER_SETTINGS = {
     "Distance smoothing": "fire", "Link distance": "fire", "Nucleation": "fire", "Direction decay": "fire",
     "Beam regularization": "fire", "Density guard cap": "fire", "Seed-count cap": "fire",
     "Connected-web cap": "fire", "Tile timeout": "fire", "Jump-cut length": "fire", "Parameter tuning": "fire",
+    "Objective preset": "",  # removed: a distance in um does not depend on the objective
     "Parallel fiber distance": "flow", "White point": "flow", "Parallel tiles": "flow centerline",
     "Jump-cut gap": "fire centerline", "Fiber mode": "",
     "Min fiber length": "fire flow centerline", "Max fiber width": "fire flow centerline",

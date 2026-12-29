@@ -48,6 +48,10 @@ ticked. Hidden settings keep their values and change nothing.
 - **Smoothing** is a FIRE setting. The preview mask used to be smoothed for Flow and Centerline too,
   although they trace the unsmoothed image. Now the mask shows what they trace.
 - **Fiber mode** is gone. It never had an effect.
+- **Objective preset** is gone. It set shorter lengths and widths in µm for higher magnifications, but
+  a fiber has the same size in µm under every objective. Distances in µm are converted to pixels with
+  each image's pixel size, so the same settings fit every objective. If you ever picked a preset, check **Min fiber length**
+  and **Max fiber width** (Advanced settings): its values are still saved. The defaults are 4 and 40 µm.
 - "Raw FIRE" is now **Raw mode**, because it works with every tracer.
 
 **The Trace Fibers window is easier to read.** Labels and tracer names are no longer cut off, small
